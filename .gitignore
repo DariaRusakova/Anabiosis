@@ -80,3 +80,10 @@ Intermediate/
 Saved/
 .vs/
 *.sln
+
+# Local assistant planning and verification artifacts
+/docs/superpowers/plans/2026-12-04-visual-polish.md
+/docs/visual-polish-checkpoint-2026-12-04.md
+/Tools/VisualPolish/REPORT_RU.txt
+/Tools/VisualPolish/patch-files.json
+/Tools/VisualPolish/verification.json

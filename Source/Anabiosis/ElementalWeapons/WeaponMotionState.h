@@ -24,6 +24,7 @@ struct MotionFrame
     bool WeaponChanged = false;
     bool Switching = false;
     bool Attacking = false;
+    bool Firing = false;
     bool FirePulse = false;
     double AimAlpha = 0;
     double SwitchDrop = 0;
@@ -96,6 +97,7 @@ public:
         Frame.WeaponIndex=ActiveWeapon;
         Frame.SwitchDrop=Frame.Switching ? std::sin(Pi*SwitchTime/SwitchDuration) : 0;
         const bool CanFire=Input.Trigger && !ReleaseRequired && !Frame.Switching;
+        Frame.Firing=CanFire;
         if (CanFire)
         {
             if (ActiveWeapon==0)

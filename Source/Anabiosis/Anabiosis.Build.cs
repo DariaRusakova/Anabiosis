@@ -15,6 +15,7 @@ public class Anabiosis : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"AnimGraphRuntime",
+        "Niagara",
 			"AIModule",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
@@ -23,6 +24,7 @@ public class Anabiosis : ModuleRules
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
+        if (Target.bBuildEditor) PrivateDependencyModuleNames.Add("UnrealEd");
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Anabiosis",

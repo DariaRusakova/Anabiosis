@@ -112,5 +112,19 @@ int main()
     Late.Trigger=true;
     do { Frame=Raising.Update(Late); } while (Frame.Switching);
     Check(Frame.Attacking && Frame.FirePulse, "flame starts its attack animation when a new press is held through raising");
+    MotionState Edge;
+    MotionInput EdgeInput;
+    EdgeInput.DeltaSeconds=.02;
+    EdgeInput.SelectWeapon=1;
+    EdgeInput.Trigger=true;
+    Edge.Update(EdgeInput); EdgeInput.SelectWeapon=-1;
+    for(int I=0;I<30;++I) Frame=Edge.Update(EdgeInput);
+    Check(!Frame.Firing, "selection and press in same tick require release before gameplay fire");
+    EdgeInput.Trigger=false; Edge.Update(EdgeInput);
+    EdgeInput.Trigger=true;
+    for(int I=0;I<7;++I) Frame=Edge.Update(EdgeInput);
+    Check(Frame.Firing && !Frame.Attacking, "water gameplay stays held between visual pulses");
+    EdgeInput.Trigger=false; Frame=Edge.Update(EdgeInput);
+    Check(!Frame.Firing, "release stops gameplay fire immediately");
     std::cout << "PASS: " << Checks << " weapon motion/state checks\n";
 }

@@ -1,4 +1,9 @@
 #include "ElementalWeaponComponent.h"
+#include "VisualPolish/VisualPolish.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "EngineUtils.h"
 #include "ElementalFirstPersonCharacter.h"
 #include "ElementalWeaponDefinition.h"
 #include "Animation/AnimInstance.h"
@@ -12,12 +17,56 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/PlayerController.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/InputActionDelegateBinding.h"
+#include "UObject/StructOnScope.h"
+#include "UObject/UnrealType.h"
+#include "Kismet/GameplayStatics.h"
+#include "Animation/AnimMontage.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputCoreTypes.h"
 #include "Math/RotationMatrix.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+void ForwardGameplayInput(AActor* Actor,FName Action,EInputEvent Event,FKey Key)
+{
+ if(!Actor)return;
+ for(UClass* Class=Actor->GetClass();Class;Class=Class->GetSuperClass())
+  if(UBlueprintGeneratedClass* BP=Cast<UBlueprintGeneratedClass>(Class))
+   for(UDynamicBlueprintBinding* Dynamic:BP->DynamicBindingObjects)
+    if(UInputActionDelegateBinding* Input=Cast<UInputActionDelegateBinding>(Dynamic))
+     for(const FBlueprintInputActionDelegateBinding& Binding:Input->InputActionDelegateBindings)
+      if(Binding.InputActionName==Action && Binding.InputKeyEvent==Event)
+       if(UFunction* Function=Actor->FindFunction(Binding.FunctionNameToBind))
+       {
+        FStructOnScope Params(Function);
+        for(TFieldIterator<FProperty> It(Function);It;++It)
+         if(It->HasAnyPropertyFlags(CPF_Parm) && It->GetCPPType()==TEXT("FKey"))
+          *It->ContainerPtrToValuePtr<FKey>(Params.GetStructMemory())=Key;
+        Actor->ProcessEvent(Function,Params.GetStructMemory());
+       }
+}
+}
+
+void UElementalWeaponComponent::SetGameplayFiring(bool Firing)
+{
+ if(bGameplayFiring==Firing)return;
+ bGameplayFiring=Firing;
+ ForwardGameplayInput(Character,TEXT("FireInput"),Firing ? IE_Pressed:IE_Released,EKeys::LeftMouseButton);
+}
+void UElementalWeaponComponent::SelectGameplayWeapon()
+{
+ SetGameplayFiring(false);
+ ForwardGameplayInput(Character,Frame.WeaponIndex==0 ? FName(TEXT("2Gun FireGun")):FName(TEXT("1Gun WaterGun")),IE_Pressed,Frame.WeaponIndex==0 ? EKeys::Two:EKeys::One);
+ GameplayMuzzle.Reset();
+ bGameplaySelectionReady=true;
+ TArray<AActor*> Attached;Character->GetAttachedActors(Attached,true,true);
+ for(AActor* Actor:Attached)if(Actor->GetClass()->GetPathName().StartsWith(TEXT("/Game/FirstPersonFire/BP_wepon")))
+ {Actor->SetActorHiddenInGame(true);Actor->SetActorEnableCollision(false);}
+}
 UElementalWeaponComponent::UElementalWeaponComponent()
 {
     PrimaryComponentTick.bCanEverTick = true;
@@ -28,6 +77,8 @@ UElementalWeaponComponent::UElementalWeaponComponent()
 bool UElementalWeaponComponent::IsReady() const
 {
     const AElementalFirstPersonCharacter* Owner = Cast<AElementalFirstPersonCharacter>(GetOwner());
+    if(!GetWorld() || !Owner) return false;
+    if(Owner->bRequireVisualDirector && !TActorIterator<AVisualPolishDirector>(GetWorld())) return false;
     return Owner && Owner->WeaponLoadout.Num() == 2 && Owner->WeaponLoadout[0] && Owner->WeaponLoadout[1]
         && Owner->WeaponLoadout[0]->Mesh && Owner->WeaponLoadout[1]->Mesh;
 }
@@ -41,6 +92,11 @@ void UElementalWeaponComponent::BeginPlay()
 {
     Super::BeginPlay();
     Character = Cast<AElementalFirstPersonCharacter>(GetOwner());
+    if(Character && Character->bRequireVisualDirector && !TActorIterator<AVisualPolishDirector>(GetWorld()))
+    {
+        SetComponentTickEnabled(false);
+        return;
+    }
     if (!IsReady())
     {
         UE_LOG(LogTemp, Warning, TEXT("Elemental weapons: assign both generated weapon definitions to WeaponLoadout."));
@@ -76,9 +132,10 @@ void UElementalWeaponComponent::BeginPlay()
 void UElementalWeaponComponent::BindInputs(UInputComponent* Input)
 {
     ReleaseInput();
+    if(!IsReady()) return;
     UEnhancedInputComponent* Enhanced = Cast<UEnhancedInputComponent>(Input);
     const APawn* Pawn = Cast<APawn>(GetOwner());
-    const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+    APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
     ULocalPlayer* Local = PC ? PC->GetLocalPlayer() : nullptr;
     UEnhancedInputLocalPlayerSubsystem* Subsystem = Local ? Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
     if (!Enhanced || !Subsystem) return;
@@ -87,6 +144,8 @@ void UElementalWeaponComponent::BindInputs(UInputComponent* Input)
     {
         UInputAction* Result = NewObject<UInputAction>(this, MakeUniqueObjectName(this, UInputAction::StaticClass(), Name));
         Result->ValueType = EInputActionValueType::Boolean;
+        Result->bConsumesActionAndAxisMappings = true;
+        Result->TriggerEventsThatConsumeLegacyKeys = static_cast<int32>(ETriggerEvent::Triggered) | static_cast<int32>(ETriggerEvent::Started) | static_cast<int32>(ETriggerEvent::Ongoing) | static_cast<int32>(ETriggerEvent::Completed) | static_cast<int32>(ETriggerEvent::Canceled);
         return Result;
     };
     FireAction = Action(TEXT("ElementalFire"));
@@ -118,13 +177,16 @@ void UElementalWeaponComponent::ReleaseInput()
     BindingHandles.Empty();
     BoundInput.Reset();
     InputSubsystem.Reset();
+    SetGameplayFiring(false);
+    bGameplaySelectionReady=false; GameplayMuzzle.Reset();
     bTrigger = bAiming = bHaveLook = false;
     QueuedWeapon = -1;
     Motion = AnabiosisWeapons::MotionState();
     Frame = AnabiosisWeapons::MotionFrame();
+    if (NiagaraStream) NiagaraStream->DeactivateImmediate();
     if (StreamMesh) StreamMesh->SetVisibility(false);
     if (Character && WeaponRoot) ApplyWeapon();
-    if (Character)
+    if (Character && WeaponRoot)
     {
         Character->GetFirstPersonCameraComponent()->SetFieldOfView(HipFOV);
         Character->GetFirstPersonCameraComponent()->SetFirstPersonFieldOfView(HipFOV);
@@ -138,11 +200,11 @@ void UElementalWeaponComponent::EndPlay(const EEndPlayReason::Type Reason)
 }
 
 void UElementalWeaponComponent::StartFire() { bTrigger = true; }
-void UElementalWeaponComponent::StopFire() { bTrigger = false; if (StreamMesh) StreamMesh->SetVisibility(false); }
+void UElementalWeaponComponent::StopFire() { bTrigger = false; SetGameplayFiring(false); if (NiagaraStream) NiagaraStream->DeactivateImmediate(); if (StreamMesh) StreamMesh->SetVisibility(false); }
 void UElementalWeaponComponent::StartAim() { bAiming = true; }
 void UElementalWeaponComponent::StopAim() { bAiming = false; }
-void UElementalWeaponComponent::SelectFlame() { QueuedWeapon = 0; }
-void UElementalWeaponComponent::SelectWater() { QueuedWeapon = 1; }
+void UElementalWeaponComponent::SelectFlame() { StopFire(); QueuedWeapon = 0; }
+void UElementalWeaponComponent::SelectWater() { StopFire(); QueuedWeapon = 1; }
 
 void UElementalWeaponComponent::ApplyWeapon()
 {
@@ -160,7 +222,8 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     Super::TickComponent(Dt, TickType, TickFunction);
     if (!WeaponRoot || !Character || !Character->IsLocallyControlled())
     {
-        if (StreamMesh) StreamMesh->SetVisibility(false);
+        if (NiagaraStream) NiagaraStream->DeactivateImmediate();
+    if (StreamMesh) StreamMesh->SetVisibility(false);
         return;
     }
     AnabiosisWeapons::MotionInput Input;
@@ -182,6 +245,17 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     PreviousLook = Look;
     Frame = Motion.Update(Input);
     if (Frame.WeaponChanged) ApplyWeapon();
+    // Restore gameplay after the source Blueprint BeginPlay/UI setup completes.
+    if (!bGameplaySelectionReady && Character->bRequireVisualDirector)
+        if (APlayerController* PC = Cast<APlayerController>(Character->GetController()))
+        {
+            PC->SetInputMode(FInputModeGameOnly());
+            PC->bShowMouseCursor = false;
+        }
+    if(Frame.WeaponChanged || !bGameplaySelectionReady)SelectGameplayWeapon();
+    if(UAnimInstance* Anim=Character->GetFirstPersonMesh()->GetAnimInstance())
+     if(UAnimMontage* Montage=Anim->GetCurrentActiveMontage())
+      if(Montage->GetFName()==TEXT("MF_Pistol_Idle_ADS_Montage"))Anim->Montage_Stop(0,Montage);
     const UElementalWeaponDefinition* Def = Definition();
     if (!Def) return;
     const float Aim = static_cast<float>(Frame.AimAlpha);
@@ -209,34 +283,109 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
 
 void UElementalWeaponComponent::UpdateStream()
 {
-    const UElementalWeaponDefinition* Def = Definition();
-    StreamMesh->SetVisibility(Frame.Attacking && bTrigger && Def && Def->StreamMaterial);
-    if (!Frame.Attacking || !Def) return;
-    const UCameraComponent* Camera = Character->GetFirstPersonCameraComponent();
-    const FVector Start = WeaponRoot->GetComponentTransform().TransformPosition(Def->MuzzleOffset);
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(ElementalVisualStream), true, Character);
-    FHitResult Hit;
-    const FVector ViewStart = Camera->GetComponentLocation();
-    // A long barrel can project past a nearby wall. Suppress the stream rather
-    // than drawing it back through the weapon or starting beyond the wall.
-    if (GetWorld()->LineTraceSingleByChannel(Hit, ViewStart, Start, ECC_Visibility, Params))
+    const UElementalWeaponDefinition* Def=Definition();
+    if(!VisualDirector.IsValid())
+        for(TActorIterator<AVisualPolishDirector> It(GetWorld());It;++It){VisualDirector=*It;break;}
+    AVisualPolishDirector* Director=VisualDirector.Get();
+    const bool Active=Frame.Attacking && bTrigger && Def;
+    StreamMesh->SetVisibility(Active && Def->StreamMaterial);
+    // Preserve the existing Blueprint firing loop between the water visual pulses.
+    if(!Def || !Frame.Firing)
     {
-        StreamMesh->SetVisibility(false);
+        SetGameplayFiring(false);
+        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
         return;
     }
-    FVector Target = ViewStart + Camera->GetForwardVector() * (Def->StreamRange + 100);
-    if (GetWorld()->LineTraceSingleByChannel(Hit, ViewStart, Target, ECC_Visibility, Params)) Target = Hit.ImpactPoint;
-    FVector Direction = (Target - Start).GetSafeNormal();
-    const float DesiredLength = FMath::Min(static_cast<float>((Target-Start).Size()), Def->StreamRange);
-    FVector End = Start + Direction * DesiredLength;
-    if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)) End = Hit.ImpactPoint;
-    const float Length = static_cast<float>((End-Start).Size());
-    Direction = (End-Start).GetSafeNormal();
-    const float Width = Def->StreamWidth * (Frame.WeaponIndex == 0 ? 1.f + .08f * FMath::Sin(GetWorld()->GetTimeSeconds()*37) : 1.f);
-    StreamMesh->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Direction).ToQuat(),
-        (Start+End)*.5, FVector(Width/100, Width/100, FMath::Max(Length, .1f)/100)));
+    const UCameraComponent* Camera=Character->GetFirstPersonCameraComponent();
+    const FVector Start=WeaponRoot->GetComponentTransform().TransformPosition(Def->MuzzleOffset);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(ElementalVisualStream),true,Character);
+    FHitResult Hit;
+    const FVector ViewStart=Camera->GetComponentLocation();
+    if(GetWorld()->LineTraceSingleByChannel(Hit,ViewStart,Start,ECC_Visibility,Params))
+    {
+        SetGameplayFiring(false);
+        StreamMesh->SetVisibility(false);
+        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
+        return;
+    }
+    FVector Target=ViewStart+Camera->GetForwardVector()*(Def->StreamRange+100);
+    FHitResult ViewHit;
+    const bool ViewBlocked=GetWorld()->LineTraceSingleByChannel(ViewHit,ViewStart,Target,ECC_Visibility,Params);
+    if(ViewBlocked)Target=ViewHit.ImpactPoint;
+    FVector Direction=(Target-Start).GetSafeNormal();
+    const float DesiredLength=FMath::Min(static_cast<float>((Target-Start).Size()),Def->StreamRange);
+    FVector End=Start+Direction*DesiredLength;
+    bool Impact=GetWorld()->LineTraceSingleByChannel(Hit,Start,End,ECC_Visibility,Params);
+    if(Impact) End=Hit.ImpactPoint;
+    else if(ViewBlocked && FVector::DistSquared(Start,Target)<=FMath::Square(Def->StreamRange)) {Hit=ViewHit;Impact=true;}
+    const float Length=static_cast<float>((End-Start).Size());
+    Direction=(End-Start).GetSafeNormal();
+    const bool Flame=Frame.WeaponIndex==0;
+    if(!GameplayMuzzle.IsValid())
+    {
+        const TCHAR* Path=Flame ? TEXT("/Game/FirstPersonFire/BP_weponFireGun.BP_weponFireGun_C"):TEXT("/Game/FirstPersonFire/BP_weponWaterGun.BP_weponWaterGun_C");
+        if(UClass* GunClass=LoadClass<AActor>(nullptr,Path))
+            if(AActor* Gun=UGameplayStatics::GetActorOfClass(GetWorld(),GunClass))
+                if(FObjectProperty* Arrow=FindFProperty<FObjectProperty>(Gun->GetClass(),TEXT("ArrowFire")))
+                    GameplayMuzzle=Cast<USceneComponent>(Arrow->GetObjectPropertyValue_InContainer(Gun));
+    }
+    if(GameplayMuzzle.IsValid())
+    {
+        // The old gun is attached to an animated hand socket. Keep its hidden
+        // firing arrow aligned after the skeleton refreshes later in this frame.
+        GameplayMuzzle->SetAbsolute(true,true,false);
+        GameplayMuzzle->SetWorldLocationAndRotation(Start,Direction.Rotation());
+    }
+    SetGameplayFiring(true);
+    if(!Active)
+    {
+        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
+        return;
+    }
+    if(Flame && Director && Director->FlameFX)
+    {
+        StreamMesh->SetVisibility(false);
+        if(!NiagaraStream)
+        {
+            NiagaraStream=NewObject<UNiagaraComponent>(Character,TEXT("NiagaraFlameStream"));
+            Character->AddInstanceComponent(NiagaraStream);
+            NiagaraStream->SetAutoActivate(false);
+            NiagaraStream->SetAsset(Director->FlameFX);
+            NiagaraStream->RegisterComponent();
+        }
+        const FNiagaraVariable MaterialParameter(FNiagaraTypeDefinition(UMaterialInterface::StaticClass()),TEXT("User.EffectMaterial"));
+        UMaterialInstanceDynamic* ClipMaterial=Cast<UMaterialInstanceDynamic>(NiagaraStream->GetOverrideParameters().GetUObject(MaterialParameter));
+        if(!ClipMaterial)
+            if(UMaterialInterface* Source=Cast<UMaterialInterface>(Director->FlameFX->GetExposedParameters().GetUObject(MaterialParameter)))
+            {
+                ClipMaterial=UMaterialInstanceDynamic::Create(Source,NiagaraStream);
+                NiagaraStream->SetVariableMaterial(TEXT("User.EffectMaterial"),ClipMaterial);
+            }
+        if(ClipMaterial)
+        {
+            ClipMaterial->SetVectorParameterValue(TEXT("ClipOrigin"),FLinearColor(Start.X,Start.Y,Start.Z));
+            ClipMaterial->SetVectorParameterValue(TEXT("ClipDirection"),FLinearColor(Direction.X,Direction.Y,Direction.Z));
+            ClipMaterial->SetScalarParameterValue(TEXT("ClipLength"),Length);
+            ClipMaterial->SetScalarParameterValue(TEXT("ClipEnabled"),1);
+        }
+        NiagaraStream->SetWorldLocationAndRotation(Start,FRotationMatrix::MakeFromZ(Direction).ToQuat());
+        NiagaraStream->SetWorldScale3D(FVector(1,1,FMath::Max(.015f,Length/500.f)));
+        if(!NiagaraStream->IsActive()) NiagaraStream->Activate(true);
+    }
+    else
+    {
+        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
+        const float Width=Def->StreamWidth;
+        StreamMesh->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Direction).ToQuat(),
+            (Start+End)*.5,FVector(Width/100,Width/100,FMath::Max(Length,.1f)/100)));
+    }
+    if(Impact && Director)
+    {
+        Director->WeaponImpact(End,Hit.ImpactNormal,!Flame);
+        if(UEnemyVisualComponent* Visual=Hit.GetActor() ? Hit.GetActor()->FindComponentByClass<UEnemyVisualComponent>():nullptr)
+            Visual->PlayHit(End);
+    }
 }
-
 FElementalArmTargets UElementalWeaponComponent::GetArmTargets() const
 {
     FElementalArmTargets Result;

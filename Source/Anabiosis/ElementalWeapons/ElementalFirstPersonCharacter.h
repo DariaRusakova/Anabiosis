@@ -15,6 +15,8 @@ public:
     AElementalFirstPersonCharacter();
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Elemental Weapons")
     TArray<TObjectPtr<UElementalWeaponDefinition>> WeaponLoadout;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Elemental Weapons")
+    bool bRequireVisualDirector = false;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Elemental Weapons")
     TObjectPtr<UElementalWeaponComponent> ElementalWeapons;
 protected:

@@ -15,6 +15,8 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UAnimSequence;
 class UStaticMesh;
+class UNiagaraComponent;
+class AVisualPolishDirector;
 
 struct FElementalArmTargets
 {
@@ -40,10 +42,13 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 private:
+    friend class AVisualPolishDirector;
     UPROPERTY(Transient) TObjectPtr<AElementalFirstPersonCharacter> Character;
     UPROPERTY(Transient) TObjectPtr<USceneComponent> WeaponRoot;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WeaponMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamMesh;
+    UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> NiagaraStream;
+    TWeakObjectPtr<AVisualPolishDirector> VisualDirector;
     UPROPERTY() TObjectPtr<UStaticMesh> StreamShape;
     UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
     UPROPERTY(Transient) TObjectPtr<UInputAction> FireAction;
@@ -57,6 +62,10 @@ private:
     AnabiosisWeapons::MotionFrame Frame;
     FRotator PreviousLook = FRotator::ZeroRotator;
     float HipFOV = 75;
+    bool bGameplayFiring=false, bGameplaySelectionReady=false;
+    TWeakObjectPtr<USceneComponent> GameplayMuzzle;
+    void SetGameplayFiring(bool Firing);
+    void SelectGameplayWeapon();
     bool bTrigger = false, bAiming = false, bHaveLook = false;
     int32 QueuedWeapon = -1;
     void StartFire();
