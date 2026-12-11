@@ -15,7 +15,8 @@ public:
     AElementalFirstPersonCharacter();
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Elemental Weapons")
     TArray<TObjectPtr<UElementalWeaponDefinition>> WeaponLoadout;
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Elemental Weapons")
+    // Retained for old Blueprint serialization; hand initialization no longer uses it.
+    UPROPERTY(meta=(DeprecatedProperty, DeprecationMessage="Hand IK no longer requires a VisualPolishDirector."))
     bool bRequireVisualDirector = false;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Elemental Weapons")
     TObjectPtr<UElementalWeaponComponent> ElementalWeapons;

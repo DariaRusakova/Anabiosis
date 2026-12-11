@@ -31,6 +31,11 @@
 
 namespace
 {
+bool IsMenuWorld(const UWorld* World)
+{
+ // PIE prefixes the map name. The UI-only level must retain its widget input.
+ return World && World->GetMapName().EndsWith(TEXT("L_Main_menu"));
+}
 void ForwardGameplayInput(AActor* Actor,FName Action,EInputEvent Event,FKey Key)
 {
  if(!Actor)return;
@@ -78,7 +83,7 @@ bool UElementalWeaponComponent::IsReady() const
 {
     const AElementalFirstPersonCharacter* Owner = Cast<AElementalFirstPersonCharacter>(GetOwner());
     if(!GetWorld() || !Owner) return false;
-    if(Owner->bRequireVisualDirector && !TActorIterator<AVisualPolishDirector>(GetWorld())) return false;
+    if(IsMenuWorld(GetWorld())) return false;
     return Owner && Owner->WeaponLoadout.Num() == 2 && Owner->WeaponLoadout[0] && Owner->WeaponLoadout[1]
         && Owner->WeaponLoadout[0]->Mesh && Owner->WeaponLoadout[1]->Mesh;
 }
@@ -92,7 +97,7 @@ void UElementalWeaponComponent::BeginPlay()
 {
     Super::BeginPlay();
     Character = Cast<AElementalFirstPersonCharacter>(GetOwner());
-    if(Character && Character->bRequireVisualDirector && !TActorIterator<AVisualPolishDirector>(GetWorld()))
+    if(IsMenuWorld(GetWorld()))
     {
         SetComponentTickEnabled(false);
         return;
@@ -246,7 +251,7 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     Frame = Motion.Update(Input);
     if (Frame.WeaponChanged) ApplyWeapon();
     // Restore gameplay after the source Blueprint BeginPlay/UI setup completes.
-    if (!bGameplaySelectionReady && Character->bRequireVisualDirector)
+    if (!bGameplaySelectionReady)
         if (APlayerController* PC = Cast<APlayerController>(Character->GetController()))
         {
             PC->SetInputMode(FInputModeGameOnly());
