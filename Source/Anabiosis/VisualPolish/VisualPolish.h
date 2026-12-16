@@ -41,6 +41,11 @@ private:
  UPROPERTY() TObjectPtr<class UAnimSequence> Fly;
  UPROPERTY() TObjectPtr<class UAnimSequence> Flinch;
  UPROPERTY() TObjectPtr<UStaticMesh> Crest;
+ UPROPERTY() TObjectPtr<UStaticMesh> Mantle;
+ UPROPERTY() TObjectPtr<UStaticMesh> Halo;
+ UPROPERTY() TObjectPtr<UStaticMesh> Aegis;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Shoulders;
+ class UStaticMeshComponent* Ornament(UStaticMesh* Model,FName Bone);
  UPROPERTY() TObjectPtr<UStaticMesh> Quad;
  UPROPERTY() TObjectPtr<UMaterialInterface> ImpactStar;
  UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Star;

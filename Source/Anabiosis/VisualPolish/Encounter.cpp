@@ -21,7 +21,11 @@ UEnemyVisualComponent::UEnemyVisualComponent()
     static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Float_Idle_1"));
     static ConstructorHelpers::FObjectFinder<UAnimSequence> Move(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Fly"));
     static ConstructorHelpers::FObjectFinder<UAnimSequence> Hit(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Float_Damage_1"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Horns(TEXT("/Game/VisualPolish/Encounter/SM_CinderCrest"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Horns(TEXT("/Game/VisualPolish/Eclipse/SM_Viper"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Wings(TEXT("/Game/VisualPolish/Eclipse/SM_Barbs"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Sun(TEXT("/Game/VisualPolish/Eclipse/SM_Seraph"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Plate(TEXT("/Game/VisualPolish/Eclipse/SM_Aegis"));
+    Mantle=Wings.Object; Halo=Sun.Object; Aegis=Plate.Object;
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Finish(TEXT("/Game/VisualPolish/Encounter/M_Relic"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spark(TEXT("/Game/VisualPolish/Encounter/M_ImpactStar"));
@@ -30,6 +34,22 @@ UEnemyVisualComponent::UEnemyVisualComponent()
     Scuttle=Run.Object; Stalk=Wait.Object; Quad=Plane.Object; ImpactStar=Spark.Object;
     Knight=Body.Object; Hover=Idle.Object; Fly=Move.Object; Flinch=Hit.Object;
     Crest=Horns.Object; Relic=Finish.Object;
+}
+
+UStaticMeshComponent* UEnemyVisualComponent::Ornament(UStaticMesh* Model,FName Bone)
+{
+    if(!Model || Mesh->GetBoneIndex(Bone)==INDEX_NONE)return nullptr;
+    auto* Part=NewObject<UStaticMeshComponent>(GetOwner());
+    Part->SetStaticMesh(Model);
+    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Part->SetCanEverAffectNavigation(false);
+    Part->SetCastShadow(false);
+    Part->SetupAttachment(Mesh,Bone);
+    // Follow bone translation without inheriting the source rig's axes or import scale.
+    Part->SetAbsolute(false,true,true);
+    Part->SetWorldRotation(GetOwner()->GetActorQuat());
+    Part->RegisterComponent();
+    return Part;
 }
 
 void UEnemyVisualComponent::SetupVariant()
@@ -45,6 +65,8 @@ void UEnemyVisualComponent::SetupVariant()
         Mesh->SetRelativeScale3D(FVector(.56f));
         Mesh->SetRelativeLocation(FVector(0,0,-59));
         Mesh->PlayAnimation(Hover,true);
+        Crown=Ornament(Halo,TEXT("head_x_04"));
+        Shoulders=Ornament(Aegis,TEXT("spine_02_x_02"));
         Glow=FLinearColor(165,300,480);
         for(int32 I=0;I<Mesh->GetNumMaterials();++I)
         {
@@ -63,18 +85,8 @@ void UEnemyVisualComponent::SetupVariant()
         Mesh->SetRelativeLocation(FVector(0,0,-70));
         if(Stalk && Scuttle)Mesh->PlayAnimation(Stalk,true);
         Mesh->GlobalAnimRateScale=1.32f;
-        if(!Crest || !Relic || Mesh->GetBoneIndex(TEXT("HeadBase_JNT_07"))==INDEX_NONE)return;
-        Crown=NewObject<UStaticMeshComponent>(GetOwner());
-        Crown->SetStaticMesh(Crest);
-        Crown->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Crown->SetCanEverAffectNavigation(false);
-        Crown->SetupAttachment(Mesh,TEXT("HeadBase_JNT_07"));
-        Crown->SetAbsolute(false,true,true);
-        Crown->SetWorldScale3D(FVector(.92));
-        Crown->RegisterComponent();
-        Glow=FLinearColor(760,49,4);
-        Accent=Crown->CreateDynamicMaterialInstance(0,Relic);
-        if(Accent)Accent->SetVectorParameterValue(TEXT("Enamel"),FLinearColor(.20,.016,.008));
+        Crown=Ornament(Crest,TEXT("HeadBase_JNT_07"));
+        Shoulders=Ornament(Mantle,TEXT("Spine_JNT_02_04"));
     }
 }
 
@@ -162,7 +174,19 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
         if(Travel!=Moving && Stalk && Scuttle)Mesh->PlayAnimation(Travel?Scuttle:Stalk,true);
         Mesh->GlobalAnimRateScale=FMath::FInterpTo(Mesh->GlobalAnimRateScale,Travel?1.5f:1.12f,Dt,9);
         Mesh->SetRelativeLocation(BaseLocation+FVector(-8*Pulse,0,3*Pulse));
-        if(Crown)Crown->SetWorldRotation(GetOwner()->GetActorQuat()*FRotator(Travel?-15:0,90,90).Quaternion());
+    }
+    const FQuat Facing=GetOwner()->GetActorQuat();
+    if(Crown)
+    {
+        Crown->SetWorldScale3D(FVector(IsKnight?1.25:1.22));
+        Crown->SetWorldLocationAndRotation(Mesh->GetSocketLocation(Crown->GetAttachSocketName())+
+            Facing.RotateVector(IsKnight?FVector(6,0,0):FVector(14,0,9)),
+            Facing*FRotator(Travel?-12:0,0,0).Quaternion());
+    }
+    if(Shoulders)
+    {
+        Shoulders->SetWorldLocationAndRotation(Mesh->GetSocketLocation(Shoulders->GetAttachSocketName())+
+            Facing.RotateVector(IsKnight?FVector(9,0,0):FVector(7,0,9)),Facing);
     }
     Moving=Travel;
 }
