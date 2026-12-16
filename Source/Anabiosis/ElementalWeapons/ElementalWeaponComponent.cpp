@@ -263,12 +263,17 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
       if(Montage->GetFName()==TEXT("MF_Pistol_Idle_ADS_Montage"))Anim->Montage_Stop(0,Montage);
     const UElementalWeaponDefinition* Def = Definition();
     if (!Def) return;
-    const float Aim = static_cast<float>(Frame.AimAlpha);
+    // Draw along a shallow arc. The view model settles to the right of the reticle.
+    const float Blend=static_cast<float>(Frame.AimAlpha);
+    const float Aim=FMath::SmoothStep(0.f,1.f,Blend);
+    const float Arc=4.f*Aim*(1.f-Aim);
     FVector Position = FMath::Lerp(Def->HipLocation, Def->AimLocation, Aim);
+    Position+=FVector(.8f*Arc,1.1f*Arc,-1.35f*Arc);
     Position += FVector(-Frame.RecoilBack * Def->RecoilScale, Frame.WalkSide, Frame.WalkUp - Frame.SwitchDrop * 32);
     const FQuat BaseRotation = FQuat::Slerp(Def->HipRotation.Quaternion(), Def->AimRotation.Quaternion(), Aim);
-    const FRotator MotionRotation(Frame.RecoilPitch * Def->RecoilScale + Frame.SwayPitch * Def->SwayScale,
-                                 Frame.SwayYaw * Def->SwayScale, Frame.Roll);
+    const float AimStability=1.f-.65f*Aim;
+    const FRotator MotionRotation(Frame.RecoilPitch * Def->RecoilScale * AimStability + Frame.SwayPitch * Def->SwayScale,
+                                 Frame.SwayYaw * Def->SwayScale, Frame.Roll-4.f*Arc-2.f*Aim);
     WeaponRoot->SetRelativeLocationAndRotation(Position, (BaseRotation * MotionRotation.Quaternion()).GetNormalized());
     const float FOV = FMath::Lerp(HipFOV, Def->AimFOV, Aim);
     Character->GetFirstPersonCameraComponent()->SetFieldOfView(FOV);

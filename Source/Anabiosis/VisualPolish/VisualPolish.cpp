@@ -425,8 +425,9 @@ void AVisualPolishDirector::ReviewViewModels()
     {
         if(Step==0)Gear->SelectFlame();else Gear->SelectWater();
     }
-    if(Frame==15)Gear->StartAim();
-    if(Frame==31)Gear->StopAim();
+    if(Frame==15 || Frame==31)
+        PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::RightMouseButton,
+            Frame==15?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
     if(Frame==12 || Frame==25 || Frame==39)
     {
         const FElementalArmTargets Targets=Gear->GetArmTargets();
@@ -434,7 +435,7 @@ void AVisualPolishDirector::ReviewViewModels()
         double R=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_r")),Arms->GetComponentTransform().TransformPosition(Targets.RightHand));
         double L=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_l")),Arms->GetComponentTransform().TransformPosition(Targets.LeftHand));
         UE_LOG(LogTemp,Display,TEXT("VIEW %d %s alpha=%.3f hands=%.1f/%.1f"),Step,*Gear->WeaponMesh->GetStaticMesh()->GetName(),Gear->Frame.AimAlpha,R,L);
-        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("View%d.png"),Step),false,false);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("View%d.png"),Step),true,false);
     }
     if(Step==83)PC->ConsoleCommand(TEXT("quit"));
 }
