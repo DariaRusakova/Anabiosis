@@ -20,6 +20,7 @@ private:
     UPROPERTY(Transient) FSlateBrush Backdrop;
     UPROPERTY(Transient) TObjectPtr<class UButton> PlayButton;
     UPROPERTY(Transient) TObjectPtr<class UButton> ExitButton;
+    TSharedPtr<class IInputProcessor> MenuPointer;
     bool Title=false, ConfirmExit=false, Leaving=false;
     void TitleAction(int32 Index);
     int32 TestFrame=0;

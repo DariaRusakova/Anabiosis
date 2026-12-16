@@ -1,7 +1,10 @@
 #include "SoulHUD.h"
+#include "Framework/Application/SlateApplication.h"
 #include "PortalSky.h"
 #include "Engine/Texture2D.h"
 #include "Components/Button.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Widgets/SWindow.h"
 #include "TimerManager.h"
 #include "ElementalWeapons/ElementalFirstPersonCharacter.h"
 #include "ElementalWeapons/ElementalWeaponComponent.h"
@@ -16,6 +19,26 @@
 #include "UnrealClient.h"
 #include "Components/CanvasPanel.h"
 #include "Blueprint/WidgetTree.h"
+
+// The game viewport can consume clicks before the painted controls receive them.
+class FSoulMenuPointer final : public IInputProcessor
+{
+public:
+    explicit FSoulMenuPointer(USoulHUD* InMenu):Menu(InMenu){}
+    virtual void Tick(float,FSlateApplication&,TSharedRef<ICursor>) override {}
+    virtual bool HandleMouseButtonDownEvent(FSlateApplication& App,const FPointerEvent& Event) override
+    {
+        auto* UI=Menu.Get();
+        if(!UI || !UI->IsInViewport() || !UI->IsVisible() || Event.GetEffectingButton()!=EKeys::LeftMouseButton)return false;
+        const auto& Geometry=UI->GetCachedGeometry();
+        if(!Geometry.IsUnderLocation(Event.GetScreenSpacePosition()))return false;
+        auto Window=App.FindWidgetWindow(UI->TakeWidget());
+        if(!Window || Window!=App.GetActiveTopLevelWindow())return false;
+        return UI->NativeOnMouseButtonDown(Geometry,Event).IsEventHandled();
+    }
+private:
+    TWeakObjectPtr<USoulHUD> Menu;
+};
 
 void USoulHUD::ShowTitle(APlayerController* PC)
 {
@@ -40,9 +63,12 @@ void USoulHUD::ShowTitle(APlayerController* PC)
             Original->SetVisibility(ESlateVisibility::Collapsed);
             if(auto* H=PC->GetHUD())H->bShowHUD=false;
             UI->AddToViewport(50);
+            UI->SetVisibility(ESlateVisibility::Visible);
             PC->bShowMouseCursor=true;
             PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(UI->TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
             UI->SetKeyboardFocus();
+            UI->MenuPointer=MakeShared<FSoulMenuPointer>(UI);
+            FSlateApplication::Get().RegisterInputPreProcessor(UI->MenuPointer);
             return;
         }
     }));
@@ -186,7 +212,7 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             Text(X-(i?47:51),y+14,Label,19,Focus?Ivory:Ash);
         }
         Frame(X-204,Y+252,408,44,Ink,Bronze);
-        Text(X-173,Y+263,TEXT("W / S    Выбор         Enter    Подтвердить"),13,Ivory);
+        Text(X-173,Y+263,TEXT("W / S    Выбор       ЛКМ / Enter    Выбрать"),13,Ivory);
         return L;
     }
     const auto Progress=FString::Printf(TEXT("Ангелы  %d%s      Демоны  %d%s"),Kills[0],Goals[0]>0?*FString::Printf(TEXT(" / %d"),Goals[0]):TEXT(""),Kills[1],Goals[1]>0?*FString::Printf(TEXT(" / %d"),Goals[1]):TEXT(""));
@@ -328,6 +354,7 @@ FReply USoulHUD::NativeOnMouseButtonDown(const FGeometry& G,const FPointerEvent&
 {
     if(!Open)return FReply::Unhandled();
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
+    if(Title && i<0)return FReply::Unhandled();
     if(E.GetEffectingButton()==EKeys::LeftMouseButton){
         if(Title && i>=0)TitleAction(i);
         else if(Offer && i>=0)Answer(i==0);
@@ -439,6 +466,10 @@ void USoulHUD::Buy(int32 I)
 }
 void USoulHUD::NativeDestruct()
 {
+    if(MenuPointer && FSlateApplication::IsInitialized()){
+        FSlateApplication::Get().UnregisterInputPreProcessor(MenuPointer);
+        MenuPointer.Reset();
+    }
     if(Open && !Title)Toggle();
     if(auto* PC=GetOwningPlayer())if(auto* H=PC->GetHUD()) H->bShowHUD=true;
     Super::NativeDestruct();
@@ -452,10 +483,21 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             ++TestFrame;
             auto Key=[this,&G](FKey K){NativeOnKeyDown(G,FKeyEvent(K,FModifierKeysState(),0,false,0,0));};
             if(TestFrame==18)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Title.png"),true,false);
-            if(TestFrame==24){Key(EKeys::Down);Key(EKeys::Enter);}
+            const bool Mouse=FParse::Param(FCommandLine::Get(),TEXT("TitleMouse"));
+            auto Click=[&](int Index){
+                const auto Pos=G.LocalToAbsolute(G.GetLocalSize()*.5+FVector2D(0,58+Index*80)*UiScale(G.GetLocalSize()));
+                auto& Slate=FSlateApplication::Get();
+                auto Window=Slate.FindWidgetWindow(TakeWidget());
+                if(!Window)return;
+                const TSet<FKey> Buttons{EKeys::LeftMouseButton};
+                FPointerEvent Event(0,Pos,Pos,Buttons,EKeys::LeftMouseButton,0,FModifierKeysState());
+                const bool Handled=Slate.ProcessMouseButtonDownEvent(Window->GetNativeWindow(),Event);
+                UE_LOG(LogTemp,Display,TEXT("TITLE mouse index=%d handled=%d confirm=%d leaving=%d"),Index,Handled,ConfirmExit,Leaving);
+            };
+            if(TestFrame==24){if(Mouse)Click(1);else {Key(EKeys::Down);Key(EKeys::Enter);}}
             if(TestFrame==30)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Confirm.png"),true,false);
-            if(TestFrame==35){Key(EKeys::Escape);UE_LOG(LogTemp,Display,TEXT("TITLE cancel %d"),!ConfirmExit);}
-            if(TestFrame==40)Key(EKeys::Enter);
+            if(TestFrame==35){if(Mouse)Click(0);else Key(EKeys::Escape);UE_LOG(LogTemp,Display,TEXT("TITLE cancel %d"),!ConfirmExit);}
+            if(TestFrame==40){if(Mouse)Click(0);else Key(EKeys::Enter);}
             if(TestFrame==140)GetOwningPlayer()->ConsoleCommand(TEXT("quit"));
         }
 #endif
