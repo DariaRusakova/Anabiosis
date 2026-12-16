@@ -207,6 +207,49 @@ void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
 #if WITH_EDITOR
+ // Exercise the Blueprint hit graph in isolation, without splash or overlapping floor actors.
+ if(FParse::Param(FCommandLine::Get(),TEXT("WaterDamageCheck")))
+ {
+  SmokeElapsed+=Dt;
+  if(SmokeStage==0 && SmokeElapsed>1.f)
+  {
+   UClass* Water=LoadClass<AActor>(nullptr,TEXT("/Game/FirstPersonFire/BP_BulletWater.BP_BulletWater_C"));
+   FActorSpawnParameters Params;
+   Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   for(const bool Demon:{true,false})
+   {
+    const auto* Path=Demon ? TEXT("/Game/Enemy/BP_EnemyDemon.BP_EnemyDemon_C") : TEXT("/Game/Enemy/BP_EnemyAngel.BP_EnemyAngel_C");
+    UClass* TargetClass=LoadClass<ACharacter>(nullptr,Path);
+    const FVector Location(Demon?0:600,-2200,2000);
+    auto* Target=TargetClass?GetWorld()->SpawnActor<ACharacter>(TargetClass,Location,FRotator::ZeroRotator,Params):nullptr;
+    auto* Source=Water?GetWorld()->SpawnActor<AActor>(Water,Location-FVector(0,140,0),FRotator::ZeroRotator,Params):nullptr;
+    if(!Target || !Source){SmokePass=false;continue;}
+    Target->GetCharacterMovement()->DisableMovement();
+    SmokeEnemies.Add(Target);
+    const float Before=ReadHealth(Target);
+    const FVector Point=Location-FVector(0,40,0);
+    const FHitResult Hit(Target,Target->GetCapsuleComponent(),Point,-FVector::RightVector);
+    Source->NotifyHit(Source->FindComponentByClass<USphereComponent>(),Target,Target->GetCapsuleComponent(),true,
+     Point,Hit.ImpactNormal,FVector::ZeroVector,Hit);
+    const float Loss=Before-ReadHealth(Target);
+    UE_LOG(LogTemp,Display,TEXT("WATER_CHECK demon=%d initial=%.1f direct=%.1f"),Demon,Before,Loss);
+    SmokePass &= Before>0 && FMath::IsNearlyEqual(Loss,Demon?5.f:0.f);
+    if(IsValid(Source))Source->Destroy();
+    if(Demon){SmokeDamageTarget=Target;SmokeInitialHealth=ReadHealth(Target);}
+   }
+   SmokeStage=1;
+   SmokeElapsed=0;
+  }
+  else if(SmokeStage==1 && SmokeElapsed>.35f)
+  {
+   const float Remaining=SmokeDamageTarget.IsValid()?ReadHealth(SmokeDamageTarget.Get()):-1.f;
+   SmokePass &= Remaining>0 && Remaining<SmokeInitialHealth;
+   UE_LOG(LogTemp,Display,TEXT("WATER_CHECK subsequent=%.1f result=%s"),Remaining,SmokePass?TEXT("PASS"):TEXT("FAIL"));
+   SmokeStage=2;
+   if(auto* PC=UGameplayStatics::GetPlayerController(this,0))PC->ConsoleCommand(TEXT("quit"));
+  }
+  return;
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("ElementalFXReview")))
  {
   auto* PC=UGameplayStatics::GetPlayerController(this,0);
