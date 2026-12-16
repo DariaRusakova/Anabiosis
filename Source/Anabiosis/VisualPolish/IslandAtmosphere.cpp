@@ -54,6 +54,7 @@ void AVisualPolishDirector::SetupAtmosphere()
         FogLayer->SetFogMaxOpacity(.78f);
     }
     // Bounce from the void keeps unlit sides of ruins readable at fixed exposure.
+    if(auto* Sun=Cast<UDirectionalLightComponent>(SunLight))Sun->SetForwardShadingPriority(1);
     auto* Fill=NewObject<UDirectionalLightComponent>(this);
     Fill->SetMobility(EComponentMobility::Movable);
     Fill->SetCastShadows(false);
