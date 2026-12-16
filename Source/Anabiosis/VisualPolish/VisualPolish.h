@@ -40,6 +40,15 @@ private:
  UPROPERTY() TObjectPtr<class UAnimSequence> Hover;
  UPROPERTY() TObjectPtr<class UAnimSequence> Fly;
  UPROPERTY() TObjectPtr<class UAnimSequence> Flinch;
+ UPROPERTY() TObjectPtr<UStaticMesh> Dawn;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Shield;
+ UPROPERTY() TObjectPtr<UStaticMesh> Vigil;
+ UPROPERTY() TObjectPtr<UStaticMesh> Gorget;
+ UPROPERTY() TObjectPtr<UStaticMesh> Ram;
+ UPROPERTY() TObjectPtr<UStaticMesh> Basalt;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Stand;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Jog;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Stagger;
  UPROPERTY() TObjectPtr<UStaticMesh> Crest;
  UPROPERTY() TObjectPtr<UStaticMesh> Mantle;
  UPROPERTY() TObjectPtr<UStaticMesh> Halo;

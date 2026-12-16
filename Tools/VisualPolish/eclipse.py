@@ -99,6 +99,68 @@ def viper():
             s.rod(add(a,(4,0,2)),b,1.4,0,ember)
     s.save('Barbs')
 
+
+def sentinels():
+    # Ground guard: a closed sun mask and a low fan instead of the high solar halo.
+    s=Shape()
+    s.gem((6,0,2),(10,12,14),blue,8)
+    for d in [-1,1]:
+        s.rod((14,0,3),(9,d*10,5),1.3,.7,sun)
+        s.rod((11,d*8,-4),(13,d*4,-12),2.8,.4,gold,5)
+        for j in range(3):
+            s.rod((1,d*8,2-j*3),(-7,d*(14+j*3),22-j*4),3.2,0,bone if j==1 else gold,5)
+    s.gem((15,0,4),(2,2.3,12),gold,4)
+    s.arc((-12,0,3),23,1.4,brass,.1,pi-.1,16)
+    s.gem((-12,0,27),(2.5,4,6),sun,4)
+    s.save('Vigil')
+    s=Shape()
+    for d in [-1,1]:
+        s.gem((1,d*22,3),(12,12,11),blue)
+        for j in range(3):
+            s.rod((10,d*(19+j*4),9-j*3),(6,d*(23+j*4),-4-j*3),5.2,1.5,gold if j==0 else bone,5)
+        s.rod((14,0,-7),(9,d*20,6),2.3,3.1,gold,6)
+    s.gem((13,0,-5),(6,10,14),brass,4)
+    s.gem((18,0,-4),(3,5,8),sun,4)
+    s.save('Gorget')
+    s=Shape()
+    s.rod((-4,0,0),(0,0,0),31,31,brass,10)
+    s.rod((0,0,0),(4,0,0),30,27,blue,10)
+    s.arc((4,0,0),25,1.15,gold,n=20)
+    s.arc((5,0,0),13,1.65,gold,n=20)
+    s.gem((6,0,0),(4,6,12),sun,4)
+    for j in range(10):
+        v=radial(tau*j/10)
+        s.rod(add((5,0,0),scale(v,15)),add((5,0,0),scale(v,24)),2.6,0,bone,4)
+        s.gem(add((2,0,0),scale(v,29)),(2,1.5,1.5),gold)
+    s.save('Dawn')
+    # Heavy demon: curled horns, riveted jaw guard and layered basalt shoulder scales.
+    s=Shape()
+    for d in [-1,1]:
+        pts=[(1,10,6),(-8,25,14),(-7,37,7),(5,43,-5),(17,36,-14),(25,28,-9),(30,26,1)]
+        radii=[10,10,8,7,5,3,0]
+        for i in range(len(pts)-1):
+            a,b=[(x,d*y,z) for x,y,z in pts[i:i+2]]
+            s.rod(a,b,radii[i],radii[i+1],iron if i<4 else brass,8)
+            if i<5:s.rod(a,add(a,scale(unit(add(b,scale(a,-1))),1.8)),radii[i]+.55,radii[i]+.55,brass if i!=2 else ember)
+        s.rod((18,0,-1),(10,d*15,3),2,1,ember)
+        s.rod((9,d*14,-7),(18,d*8,-19),5,2,brass,5)
+        s.rod((19,d*9,-18),(25,d*9,-3),3,0,bone,5)
+    s.gem((8,0,6),(11,17,14),iron)
+    s.gem((18,0,7),(3,4,8),ember,4)
+    s.save('Ram')
+    s=Shape()
+    for d in [-1,1]:
+        for j in range(3):
+            a=(-3,d*(24+7*j),6-5*j)
+            s.gem(a,(19,18,14),iron if j!=1 else ruby)
+            s.rod(a,(-16,d*(34+11*j),36-8*j),7,0,brass if j==1 else iron,6)
+            s.rod(add(a,(16,-6*d,3)),add(a,(12,10*d,-1)),1.6,.5,ember)
+    s.gem((15,0,-4),(8,16,17),iron)
+    s.arc((23,0,-4),8,1.3,brass,n=12)
+    s.gem((24,0,-4),(4,5,9),ember,4)
+    s.save('Basalt')
+
 if __name__=='__main__':
     seraph()
     viper()
+    sentinels()

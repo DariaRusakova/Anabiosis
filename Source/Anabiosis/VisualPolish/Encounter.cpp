@@ -21,6 +21,17 @@ UEnemyVisualComponent::UEnemyVisualComponent()
     static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Float_Idle_1"));
     static ConstructorHelpers::FObjectFinder<UAnimSequence> Move(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Fly"));
     static ConstructorHelpers::FObjectFinder<UAnimSequence> Hit(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Float_Damage_1"));
+    static ConstructorHelpers::FObjectFinder<UAnimSequence> GroundIdle(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Stand_Idle"));
+    static ConstructorHelpers::FObjectFinder<UAnimSequence> GroundMove(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Stand_Run"));
+    static ConstructorHelpers::FObjectFinder<UAnimSequence> GroundHit(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Stand_Damage"));
+    Stand=GroundIdle.Object; Jog=GroundMove.Object; Stagger=GroundHit.Object;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Visor(TEXT("/Game/VisualPolish/Eclipse/SM_Vigil"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Collar(TEXT("/Game/VisualPolish/Eclipse/SM_Gorget"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Curl(TEXT("/Game/VisualPolish/Eclipse/SM_Ram"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Rock(TEXT("/Game/VisualPolish/Eclipse/SM_Basalt"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Disk(TEXT("/Game/VisualPolish/Eclipse/SM_Dawn"));
+    Dawn=Disk.Object;
+    Vigil=Visor.Object; Gorget=Collar.Object; Ram=Curl.Object; Basalt=Rock.Object;
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Horns(TEXT("/Game/VisualPolish/Eclipse/SM_Viper"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Wings(TEXT("/Game/VisualPolish/Eclipse/SM_Barbs"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sun(TEXT("/Game/VisualPolish/Eclipse/SM_Seraph"));
@@ -56,28 +67,46 @@ void UEnemyVisualComponent::SetupVariant()
 {
     if(GetNetMode()==NM_DedicatedServer)return;
     Phase=GetOwner()->GetUniqueID()*.73f;
-    if(Style==EEnemyVisualStyle::FlyingAngel && Knight && Hover && Fly && Flinch && Relic)
+    const bool Ground=Style==EEnemyVisualStyle::Angel;
+    if(Ground){Hover=Stand; Fly=Jog; Flinch=Stagger;}
+    if((Ground || Style==EEnemyVisualStyle::FlyingAngel) && Knight && Hover && Fly && Flinch && Relic)
     {
         IsKnight=true;
         Mesh->SetAnimInstanceClass(nullptr);
         Mesh->SetSkeletalMeshAsset(Knight);
         Mesh->EmptyOverrideMaterials();
-        Mesh->SetRelativeScale3D(FVector(.56f));
-        Mesh->SetRelativeLocation(FVector(0,0,-59));
+        Mesh->SetRelativeScale3D(FVector(Ground?.57f:.56f));
+        Mesh->SetRelativeLocation(FVector(0,0,Ground?-26:-59));
         Mesh->PlayAnimation(Hover,true);
-        Crown=Ornament(Halo,TEXT("head_x_04"));
-        Shoulders=Ornament(Aegis,TEXT("spine_02_x_02"));
+        Crown=Ornament(Ground?Vigil:Halo,TEXT("head_x_04"));
+        Shoulders=Ornament(Ground?Gorget:Aegis,TEXT("spine_02_x_02"));
+        if(Ground && Dawn)
+        {
+            Shield=Ornament(Dawn,TEXT("hand_l_035"));
+            if(Shield)Mesh->HideBoneByName(TEXT("Shield2"),EPhysBodyOp::PBO_None);
+        }
         Glow=FLinearColor(165,300,480);
         for(int32 I=0;I<Mesh->GetNumMaterials();++I)
         {
             const bool Wing=I==5 || I==7, Gold=I==3 || I==4;
+            if(Ground && Wing)
+            {
+                for(int LOD=0;LOD<Knight->GetLODNum();++LOD)Mesh->ShowMaterialSection(I,I,false,LOD);
+            }
             auto* M=Mesh->CreateDynamicMaterialInstance(I,Relic);
             if(!M)continue;
             M->SetVectorParameterValue(TEXT("Enamel"),Wing?FLinearColor(.85,.94,1):
-                Gold?FLinearColor(.87,.5,.12):FLinearColor(.035,.055,.13));
-            M->SetVectorParameterValue(TEXT("Glow"),Wing?Glow:Gold?FLinearColor(100,40,4):FLinearColor(5,9,22));
+                Gold?(Ground?FLinearColor(.72,.68,.55):FLinearColor(.87,.5,.12)):FLinearColor(.035,.055,.13));
+            M->SetVectorParameterValue(TEXT("Glow"),Wing?Glow:Gold?(Ground?FLinearColor(64,54,42):FLinearColor(100,40,4)):FLinearColor(5,9,22));
             if(I==5)Accent=M;
         }
+    }
+    if(Style==EEnemyVisualStyle::Demon)
+    {
+        Mesh->SetRelativeScale3D(FVector(1.25,1.1,1.14));
+        Mesh->SetRelativeLocation(FVector(0,0,-69));
+        Crown=Ornament(Ram,TEXT("HeadBase_JNT_07"));
+        Shoulders=Ornament(Basalt,TEXT("Spine_JNT_02_04"));
     }
     if(Style==EEnemyVisualStyle::FastDemon)
     {
@@ -162,7 +191,7 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
             Mesh->PlayAnimation(Travel?Fly:Hover,true);
             ReactUntil=0;
         }
-        const float Bob=FMath::Sin(Phase+Now*2.5f);
+        const float Bob=Style==EEnemyVisualStyle::Angel?0:FMath::Sin(Phase+Now*2.5f);
         // Imported flight and recoil clips translate the pelvis. Keep the torso over the gameplay capsule.
         const FVector Root=Mesh->GetSocketTransform(TEXT("root_x_00"),RTS_Component).GetLocation();
         FVector Drift=Mesh->GetRelativeTransform().TransformVector(Root);
@@ -176,6 +205,11 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
         Mesh->SetRelativeLocation(BaseLocation+FVector(-8*Pulse,0,3*Pulse));
     }
     const FQuat Facing=GetOwner()->GetActorQuat();
+    if(Shield)
+    {
+        Shield->SetWorldLocationAndRotation(Mesh->GetSocketLocation(Shield->GetAttachSocketName())+
+            Facing.RotateVector(FVector(13,-7,0)),Facing*FRotator(0,-15,0).Quaternion());
+    }
     if(Crown)
     {
         Crown->SetWorldScale3D(FVector(IsKnight?1.25:1.22));
@@ -204,7 +238,8 @@ void AVisualPolishDirector::ReviewEncounters()
         Player->GetCharacterMovement()->DisableMovement();
         Player->SetActorLocation(FVector(0,-2210,132));
         PC->SetControlRotation(FRotator(-10,90,0));
-        for(const auto* Name:{TEXT("BP_EnemyDemonFast"),TEXT("BP_EnemyAngelFlying")})
+        const bool Normal=FParse::Param(FCommandLine::Get(),TEXT("GroundPair"));
+        for(const auto* Name:{Normal?TEXT("BP_EnemyDemonNormal"):TEXT("BP_EnemyDemonFast"),Normal?TEXT("BP_EnemyAngelNormal"):TEXT("BP_EnemyAngelFlying")})
         {
             UClass* Class=LoadClass<ACharacter>(nullptr,*FString::Printf(TEXT("/Game/VisualPolish/%s.%s_C"),Name,Name));
             FActorSpawnParameters Params;
@@ -228,7 +263,7 @@ void AVisualPolishDirector::ReviewEncounters()
         {
             UE_LOG(LogTemp,Display,TEXT("MOB %d %s center %s head %s anchor %s"),Step,*M->GetSkeletalMeshAsset()->GetName(),
                 *(M->Bounds.Origin-C->GetActorLocation()).ToString(),*(M->GetSocketLocation(I?TEXT("head_x_04"):TEXT("HeadBase_JNT_07"))-C->GetActorLocation()).ToString(),
-                *(M->GetSocketLocation(I?TEXT("root_x_00"):TEXT("L_Foot_JNT_044"))-C->GetActorLocation()).ToString());
+                *(M->GetSocketLocation(I?TEXT("foot_l_0190"):TEXT("L_Foot_JNT_044"))-C->GetActorLocation()).ToString());
         }
         if(Step==26)C->GetCharacterMovement()->Velocity=FVector(0,-250,0);
         if(Step==36)C->GetCharacterMovement()->Velocity=FVector::ZeroVector;
