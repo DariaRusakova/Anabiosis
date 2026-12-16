@@ -114,7 +114,7 @@ void UEnemyVisualComponent::TickComponent(float Dt,ELevelTick Type,FActorCompone
 AVisualPuddle::AVisualPuddle()
 {
  Decal=CreateDefaultSubobject<UDecalComponent>(TEXT("WaterDecal")); RootComponent=Decal;
- Decal->DecalSize=FVector(8,65,65);
+ Decal->DecalSize=FVector(6,76,89);
  InitialLifeSpan=5.f;
 }
 AVisualPolishDirector::AVisualPolishDirector()
@@ -172,6 +172,36 @@ void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
 #if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("ElementalFXReview")))
+ {
+  auto* PC=UGameplayStatics::GetPlayerController(this,0);
+  auto* Pawn=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+  if(PC && Pawn){
+   SmokeElapsed+=Dt;
+   auto Press=[PC](bool Down){
+    PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::LeftMouseButton,
+      Down?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
+   };
+   auto Capture=[this](const TCHAR* File){
+    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File,true,false);
+    int Live=0;
+    for(auto P:Puddles)if(P.IsValid())++Live;
+    UE_LOG(LogTemp,Display,TEXT("VFX_CHECK %s time=%.2f puddles=%d"),File,SmokeElapsed,Live);
+   };
+   switch(ReviewStep){
+    case 0: Pawn->SetCanBeDamaged(false);PC->SetControlRotation(FRotator(-15,72,0));++ReviewStep;break;
+    case 1: if(SmokeElapsed>1){Press(true);++ReviewStep;}break;
+    case 2: if(SmokeElapsed>1.8f){Capture(TEXT("FXFire.png"));++ReviewStep;}break;
+    case 3: if(SmokeElapsed>2.1f){Press(false);PC->SetControlRotation(FRotator(-32,98,0));Pawn->ElementalWeapons->SelectWater();++ReviewStep;}break;
+    case 4: if(SmokeElapsed>3){Press(true);++ReviewStep;}break;
+    case 5: if(SmokeElapsed>3.8f){Capture(TEXT("FXSpray.png"));++ReviewStep;}break;
+    case 6: if(SmokeElapsed>4.2f){Press(false);++ReviewStep;}break;
+    case 7: if(SmokeElapsed>5){Capture(TEXT("FXPool.png"));++ReviewStep;}break;
+    case 8: if(SmokeElapsed>9.7f){Capture(TEXT("FXDry.png"));++ReviewStep;}break;
+    case 9: if(SmokeElapsed>10)PC->ConsoleCommand(TEXT("quit"));break;
+   }
+  }
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("ViewReview")))ReviewViewModels();
  if(FParse::Param(FCommandLine::Get(),TEXT("EncounterReview")))ReviewEncounters();
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
@@ -228,21 +258,28 @@ void AVisualPolishDirector::WeaponImpact(FVector Point,FVector Normal,bool Water
 {
  if(GetWorld()->GetTimeSeconds()-LastImpact<.1f)return;
  LastImpact=GetWorld()->GetTimeSeconds();
- Burst(GetWorld(),Water ? WaterFX:DemonHitFX,Point,Normal);
+ Burst(GetWorld(),Water ? WaterFX:DemonHitFX,Point+Normal*2.f,Normal);
  if(Water && Normal.Z>.45f) WaterImpact(Point,Normal);
 }
 void AVisualPolishDirector::WaterImpact(FVector Point,FVector Normal)
 {
  const float Time=GetWorld()->GetTimeSeconds();
- if(!PuddleMaterial || Normal.Z<.45f || Time-LastWater<.24f)return;
- LastWater=Time;
+ if(!PuddleMaterial || Normal.Z<.55f)return;
  Puddles.RemoveAll([](auto P){return !P.IsValid();});
- for(auto P:Puddles) if(P.IsValid() && FVector::DistSquared(P->GetActorLocation(),Point)<FMath::Square(45.f))return;
- if(Puddles.Num()>=20){if(Puddles[0].IsValid())Puddles[0]->Destroy();Puddles.RemoveAt(0);}
+ // Re-wet the same patch without layering decals or cutting short their lifetime.
+ for(auto P:Puddles) if(P.IsValid() && FVector::DistSquared(P->GetActorLocation(),Point)<FMath::Square(50.f))
+ {
+  P->SetLifeSpan(5.f);
+  return;
+ }
+ if(Time-LastWater<.25f)return;
+ LastWater=Time;
  if(AVisualPuddle* P=GetWorld()->SpawnActor<AVisualPuddle>(Point+Normal*1.5f,(-Normal).Rotation()))
  {
   P->Decal->SetDecalMaterial(PuddleMaterial);
-  P->Decal->SetFadeOut(4.f,1.f,false);
+  P->Decal->SetSortOrder(5);
+  // PuddleFade tracks the remaining lifespan, including renewed impacts.
+  P->Decal->SetFadeScreenSize(0.001f);
   Puddles.Add(P);
  }
 }
