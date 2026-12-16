@@ -125,12 +125,17 @@ AVisualPuddle::AVisualPuddle()
 }
 AVisualPolishDirector::AVisualPolishDirector()
 {
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+ SkyMaterial=Sky.Object;SigilMaterial=Sigil.Object;SigilPlane=Plane.Object;
  PrimaryActorTick.bCanEverTick=true; PrimaryActorTick.TickInterval=.1f;
  RootComponent=CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 void AVisualPolishDirector::BeginPlay()
 {
  Super::BeginPlay();
+ SetupAtmosphere();
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
   const FString Path=Actor->GetClass()->GetPathName();
@@ -172,6 +177,13 @@ void AVisualPolishDirector::ConfigureProjectile(AActor* Actor)
 void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
+#if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
+#endif
+ if(auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
+    if(Hero->GetActorLocation().Z < -950.f)Hero->ReturnToHub();
+ UpdateAtmosphere();
+ TickSigils();
 #if !UE_BUILD_SHIPPING
  if(FParse::Param(FCommandLine::Get(),TEXT("VisualPolishSmokeTest")))RunSmokeTest(Dt);
 #endif
@@ -197,10 +209,14 @@ void AVisualPolishDirector::Tick(float Dt)
  for(TActorIterator<ACharacter> It(GetWorld());It;++It)
  {
   ACharacter* C=*It;
-  if(C->FindComponentByClass<UEnemyVisualComponent>()) continue;
+  if(C->FindComponentByClass<UEnemyVisualComponent>()){
+   if(C->GetActorLocation().Z < -950.f)C->Destroy();
+   continue;
+  }
   FString Name=C->GetClass()->GetPathName();
   const bool Angel=Name.Contains(TEXT("EnemyAngel")),Demon=Name.Contains(TEXT("EnemyDemon"));
   if(!Angel && !Demon)continue;
+  if(Demon)SpawnSigil(C);
   UEnemyVisualComponent* Visual=NewObject<UEnemyVisualComponent>(C);
   const bool Special=C->ActorHasTag(TEXT("FlyingAngel")) || C->ActorHasTag(TEXT("FastDemon"));
   // Named child Blueprints and explicit tags take priority. Existing untyped spawns alternate cosmetic presets.

@@ -76,6 +76,22 @@ protected:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  virtual void Tick(float Dt) override;
 private:
+ void SetupAtmosphere();
+ void UpdateAtmosphere();
+ void SpawnSigil(ACharacter* Demon);
+ void TickSigils();
+ UPROPERTY() TObjectPtr<UMaterialInterface> SkyMaterial;
+ UPROPERTY() TObjectPtr<UMaterialInterface> SigilMaterial;
+ UPROPERTY() TObjectPtr<UStaticMesh> SigilPlane;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SkyInstance;
+ UPROPERTY(Transient) TObjectPtr<class UExponentialHeightFogComponent> FogLayer;
+ UPROPERTY(Transient) TObjectPtr<class ULightComponent> SunLight;
+ TMap<TWeakObjectPtr<class UStaticMeshComponent>,float> Sigils;
+ float LastRealm=-5;
+#if WITH_EDITOR
+ void CaptureAtmosphere();
+ int32 ReviewStep=0;
+#endif
  void ConfigureProjectile(AActor* Actor);
  FDelegateHandle GameplaySpawnHandle;
  void RunSmokeTest(float Dt);

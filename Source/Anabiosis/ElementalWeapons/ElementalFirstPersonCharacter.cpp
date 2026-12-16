@@ -3,6 +3,7 @@
 #include "ElementalWeaponComponent.h"
 #include "ElementalFirstPersonAnimInstance.h"
 #include "Camera/CameraComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 
@@ -55,11 +56,15 @@ float AElementalFirstPersonCharacter::TakeDamage(float Amount, FDamageEvent cons
     if(GetWorld()->GetTimeSeconds()<GraceUntil || !CanBeDamaged())return 0;
     const float Applied=Super::TakeDamage(Amount*(1.f-.1f*Protection[ElementalWeapons->EquippedSlot()]),Event,Source,Causer);
     SoulHealth=FMath::Clamp(SoulHealth-Applied,0.f,100.f);
-    if(SoulHealth<=0.f){
-        ElementalWeapons->CancelForMenu();
-        SetActorLocation(StartPosition,false,nullptr,ETeleportType::TeleportPhysics);
-        SoulHealth=100.f;
-        GraceUntil=GetWorld()->GetTimeSeconds()+3;
-    }
+    if(SoulHealth<=0.f)ReturnToHub();
     return Applied;
+}
+
+void AElementalFirstPersonCharacter::ReturnToHub()
+{
+    ElementalWeapons->CancelForMenu();
+    GetCharacterMovement()->StopMovementImmediately();
+    SetActorLocation(StartPosition,false,nullptr,ETeleportType::TeleportPhysics);
+    SoulHealth=100.f;
+    GraceUntil=GetWorld()->GetTimeSeconds()+3;
 }
