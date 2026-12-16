@@ -1,7 +1,12 @@
 #include "SoulHUD.h"
+#include "SoulLoadingScreen.h"
+#include "MoviePlayer.h"
+#include "Framework/Application/SlateApplication.h"
 #include "PortalSky.h"
 #include "Engine/Texture2D.h"
 #include "Components/Button.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Widgets/SWindow.h"
 #include "TimerManager.h"
 #include "ElementalWeapons/ElementalFirstPersonCharacter.h"
 #include "ElementalWeapons/ElementalWeaponComponent.h"
@@ -16,6 +21,26 @@
 #include "UnrealClient.h"
 #include "Components/CanvasPanel.h"
 #include "Blueprint/WidgetTree.h"
+
+// The game viewport can consume clicks before the painted controls receive them.
+class FSoulMenuPointer final : public IInputProcessor
+{
+public:
+    explicit FSoulMenuPointer(USoulHUD* InMenu):Menu(InMenu){}
+    virtual void Tick(float,FSlateApplication&,TSharedRef<ICursor>) override {}
+    virtual bool HandleMouseButtonDownEvent(FSlateApplication& App,const FPointerEvent& Event) override
+    {
+        auto* UI=Menu.Get();
+        if(!UI || !UI->IsInViewport() || !UI->IsVisible() || Event.GetEffectingButton()!=EKeys::LeftMouseButton)return false;
+        const auto& Geometry=UI->GetCachedGeometry();
+        if(!Geometry.IsUnderLocation(Event.GetScreenSpacePosition()))return false;
+        auto Window=App.FindWidgetWindow(UI->TakeWidget());
+        if(!Window || Window!=App.GetActiveTopLevelWindow())return false;
+        return UI->NativeOnMouseButtonDown(Geometry,Event).IsEventHandled();
+    }
+private:
+    TWeakObjectPtr<USoulHUD> Menu;
+};
 
 void USoulHUD::ShowTitle(APlayerController* PC)
 {
@@ -40,9 +65,12 @@ void USoulHUD::ShowTitle(APlayerController* PC)
             Original->SetVisibility(ESlateVisibility::Collapsed);
             if(auto* H=PC->GetHUD())H->bShowHUD=false;
             UI->AddToViewport(50);
+            UI->SetVisibility(ESlateVisibility::Visible);
             PC->bShowMouseCursor=true;
             PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(UI->TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
             UI->SetKeyboardFocus();
+            UI->MenuPointer=MakeShared<FSoulMenuPointer>(UI);
+            FSlateApplication::Get().RegisterInputPreProcessor(UI->MenuPointer);
             return;
         }
     }));
@@ -54,14 +82,20 @@ void USoulHUD::TitleAction(int32 Index)
     if(Index==1 && !ConfirmExit){ConfirmExit=true;Selected=0;return;}
     if(ConfirmExit && Index==0){ConfirmExit=false;Selected=0;return;}
     Leaving=true;
-    (Index==0?PlayButton:ExitButton)->OnClicked.Broadcast();
+    if(Index==1){
+        ExitButton->OnClicked.Broadcast();
+        return;
+    }
+    LoadStart=FPlatformTime::Seconds();
+    GetOwningPlayer()->bShowMouseCursor=false;
 }
 void USoulHUD::Attach(APlayerController* PC)
 {
-    if(!PC || !PC->IsLocalController() || !PC->GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish"))) return;
+    if(!PC || !PC->IsLocalController() || PC->GetWorld()->GetMapName().EndsWith(TEXT("L_Main_menu"))) return;
     TArray<UUserWidget*> Found;
     UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,Found,StaticClass(),true);
-    if(!Found.IsEmpty()) return;
+    for(auto* Widget:Found)
+        if(Widget->GetOwningPlayer()==PC && Widget->GetWorld()==PC->GetWorld())return;
     auto* UI=CreateWidget<USoulHUD>(PC,StaticClass());
     UI->WidgetTree->RootWidget=UI->WidgetTree->ConstructWidget<UCanvasPanel>();
     UI->SetIsFocusable(true);
@@ -78,6 +112,7 @@ int Cost(int Level) {return Level==1?30:70;}
 }
 int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool) const
 {
+    if(LoadStart>0)return SSoulLoadingScreen::Draw(G,Out,L,LoadStart);
     if(!Title && !Player.IsValid()) return L;
     const float S=UiScale(G.GetLocalSize());
     if(S<=0) return L;
@@ -186,17 +221,29 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             Text(X-(i?47:51),y+14,Label,19,Focus?Ivory:Ash);
         }
         Frame(X-204,Y+252,408,44,Ink,Bronze);
-        Text(X-173,Y+263,TEXT("W / S    Выбор         Enter    Подтвердить"),13,Ivory);
+        Text(X-173,Y+263,TEXT("W / S    Выбор       ЛКМ / Enter    Выбрать"),13,Ivory);
         return L;
     }
     const auto Progress=FString::Printf(TEXT("Ангелы  %d%s      Демоны  %d%s"),Kills[0],Goals[0]>0?*FString::Printf(TEXT(" / %d"),Goals[0]):TEXT(""),Kills[1],Goals[1]>0?*FString::Printf(TEXT(" / %d"),Goals[1]):TEXT(""));
     if(!Open){
-        if(!Offer){
+        constexpr float MaxTrust=1000.f; // BPC_Reputation caps each faction separately.
+        Frame(X-238,24,476,60,Ink,Bronze);
+        Text(X-41,42,TEXT("ДОВЕРИЕ"),12,Gold);
+        for(int I=0;I<2;++I){
+            const float A=X+(I?60:-218);
+            const auto Tint=I?Ember:Ice;
+            Text(A,32,I?TEXT("ДЕМОНЫ"):TEXT("АНГЕЛЫ"),12,Tint);
+            Text(A+82,34,FString::Printf(TEXT("%d / %d"),Trust[I],int32(MaxTrust)),10,Ivory);
+            for(int J=0;J<10;++J){
+                float Left=A+J*16;
+                Box(Left,59,14,9,Wine);
+                Box(Left,59,14*FMath::Clamp(Trust[I]*10.f/MaxTrust-J,0.f,1.f),9,Tint);
+            }
+        }
+        if(Active || Completed){
             Frame(25,24,340,74,Ink,Bronze);
             Gem(47,47,6,Gold);
-            const FString QuestTitle=Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):Active?TEXT("ЗАДАНИЕ АНГЕЛА"):
-                GiverDistance>300?FString::Printf(TEXT("АНГЕЛ    /    ЗАДАНИЕ В %.0f М"),GiverDistance/100):TEXT("[ E ]    ЗАДАНИЕ АНГЕЛА");
-            Text(64,35,QuestTitle,12,Gold);
+            Text(64,35,Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):TEXT("ЗАДАНИЕ АНГЕЛА"),12,Gold);
             Text(43,60,Progress,14,Ivory);
         }
         Frame(W-158,25,132,53,Ink,Bronze);
@@ -221,7 +268,7 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             Box(X-2,Y-2,5,5,Coal);Box(X-1,Y-1,3,3,Ivory);
             Frame(X-156,H-81,312,44,Ink,Near?Gold:Bronze);
             Gem(X-138,H-59,5,Gold);Gem(X+138,H-59,5,Gold);
-            Text(X-120,H-70,NoticeTime>0?Notice:Near?TEXT("[ B ]   Магазин у портала"):FString::Printf(TEXT("Магазин у портала   •   %.0f м"),Distance/100),13,Ivory);
+            Text(X-120,H-70,NoticeTime>0?Notice:Giver.IsValid() && GiverDistance<=300 && !Active && !Completed?TEXT("[ E ]   Поговорить с ангелом"):Near?TEXT("[ B ]   Магазин у портала"):FString::Printf(TEXT("Магазин у портала   •   %.0f м"),Distance/100),13,Ivory);
         }
         return L;
     }
@@ -328,6 +375,7 @@ FReply USoulHUD::NativeOnMouseButtonDown(const FGeometry& G,const FPointerEvent&
 {
     if(!Open)return FReply::Unhandled();
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
+    if(Title && i<0)return FReply::Unhandled();
     if(E.GetEffectingButton()==EKeys::LeftMouseButton){
         if(Title && i>=0)TitleAction(i);
         else if(Offer && i>=0)Answer(i==0);
@@ -439,6 +487,10 @@ void USoulHUD::Buy(int32 I)
 }
 void USoulHUD::NativeDestruct()
 {
+    if(MenuPointer && FSlateApplication::IsInitialized()){
+        FSlateApplication::Get().UnregisterInputPreProcessor(MenuPointer);
+        MenuPointer.Reset();
+    }
     if(Open && !Title)Toggle();
     if(auto* PC=GetOwningPlayer())if(auto* H=PC->GetHUD()) H->bShowHUD=true;
     Super::NativeDestruct();
@@ -446,16 +498,46 @@ void USoulHUD::NativeDestruct()
 void USoulHUD::NativeTick(const FGeometry& G,float DT)
 {
     Super::NativeTick(G,DT);
+    if(LoadStart>0){
+        InvalidateLayoutAndVolatility();
+#if WITH_EDITOR
+        if(LoadFrames==0 && FParse::Param(FCommandLine::Get(),TEXT("TitleSmoke")))
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Loading.png"),true,false);
+#endif
+        // Paint the transition in the viewport before handing off to MoviePlayer.
+        if(++LoadFrames==3){
+            if(IsMoviePlayerEnabled() && GetMoviePlayer()){
+                FLoadingScreenAttributes Screen;
+                Screen.bAutoCompleteWhenLoadingCompletes=true;
+                Screen.bMoviesAreSkippable=false;
+                Screen.WidgetLoadingScreen=SNew(SSoulLoadingScreen).StartTime(LoadStart);
+                GetMoviePlayer()->SetupLoadingScreen(Screen);
+            }
+            PlayButton->OnClicked.Broadcast();
+        }
+        return;
+    }
     if(Title){
 #if WITH_EDITOR
         if(FParse::Param(FCommandLine::Get(),TEXT("TitleSmoke"))){
             ++TestFrame;
             auto Key=[this,&G](FKey K){NativeOnKeyDown(G,FKeyEvent(K,FModifierKeysState(),0,false,0,0));};
             if(TestFrame==18)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Title.png"),true,false);
-            if(TestFrame==24){Key(EKeys::Down);Key(EKeys::Enter);}
+            const bool Mouse=FParse::Param(FCommandLine::Get(),TEXT("TitleMouse"));
+            auto Click=[&](int Index){
+                const auto Pos=G.LocalToAbsolute(G.GetLocalSize()*.5+FVector2D(0,58+Index*80)*UiScale(G.GetLocalSize()));
+                auto& Slate=FSlateApplication::Get();
+                auto Window=Slate.FindWidgetWindow(TakeWidget());
+                if(!Window)return;
+                const TSet<FKey> Buttons{EKeys::LeftMouseButton};
+                FPointerEvent Event(0,Pos,Pos,Buttons,EKeys::LeftMouseButton,0,FModifierKeysState());
+                const bool Handled=Slate.ProcessMouseButtonDownEvent(Window->GetNativeWindow(),Event);
+                UE_LOG(LogTemp,Display,TEXT("TITLE mouse index=%d handled=%d confirm=%d leaving=%d"),Index,Handled,ConfirmExit,Leaving);
+            };
+            if(TestFrame==24){if(Mouse)Click(1);else {Key(EKeys::Down);Key(EKeys::Enter);}}
             if(TestFrame==30)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Confirm.png"),true,false);
-            if(TestFrame==35){Key(EKeys::Escape);UE_LOG(LogTemp,Display,TEXT("TITLE cancel %d"),!ConfirmExit);}
-            if(TestFrame==40)Key(EKeys::Enter);
+            if(TestFrame==35){if(Mouse)Click(0);else Key(EKeys::Escape);UE_LOG(LogTemp,Display,TEXT("TITLE cancel %d"),!ConfirmExit);}
+            if(TestFrame==40){if(Mouse)Click(0);else Key(EKeys::Enter);}
             if(TestFrame==140)GetOwningPlayer()->ConsoleCommand(TEXT("quit"));
         }
 #endif
@@ -491,6 +573,16 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             auto Num=[H](FName Key){auto* P=FindFProperty<FIntProperty>(H->GetClass(),Key);return P?P->GetPropertyValue_InContainer(H):0;};
             auto Flag=[H](FName Key){auto* P=FindFProperty<FBoolProperty>(H->GetClass(),Key);return P && P->GetPropertyValue_InContainer(H);};
             H->bShowHUD=false;
+            for(auto* Component:H->GetComponents()){
+                if(Component->GetClass()->GetName()!=TEXT("BPC_Reputation_C"))continue;
+                auto Read=[Component](FName Name){
+                    auto* P=FindFProperty<FIntProperty>(Component->GetClass(),Name);
+                    return P?P->GetPropertyValue_InContainer(Component):0;
+                };
+                Trust[0]=Read(TEXT("AngelReputation"));
+                Trust[1]=Read(TEXT("DemonReputation"));
+                break;
+            }
             Active=Flag(TEXT("QuestActive"));
             Completed|=Flag(TEXT("QuestComplete"));
             GiverDistance=Giver.IsValid()?FVector::Dist(Pawn->GetActorLocation(),Giver->GetActorLocation()):0.f;
@@ -513,6 +605,11 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         if(!Offer && Near && PC->WasInputKeyJustPressed(EKeys::B)) Toggle();
     }
 #if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("DirectHUDTest")) && ++TestFrame==24){
+        TArray<UUserWidget*> Widgets;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,Widgets,StaticClass(),true);
+        UE_LOG(LogTemp,Display,TEXT("DIRECT map=%s count=%d visible=%d"),*GetWorld()->GetMapName(),Widgets.Num(),IsVisible());
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("ShopSmoke"))){
         ++TestFrame;
         auto Shot=[](const TCHAR* File){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File,true,false);};
@@ -522,6 +619,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             Key(EKeys::E,false);
             UE_LOG(LogTemp,Display,TEXT("ANGEL distant %d"),!Open && !Offer && GiverDistance>300);
         }
+        if(TestFrame==6)Shot(TEXT("TrustIdle.png"));
         if(TestFrame==8){
             Pawn->GetCharacterMovement()->DisableMovement();
             Pawn->SetActorLocation(FVector(0,-250,170));
@@ -555,7 +653,9 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 H->ProcessEvent(Fn,Args.GetStructMemory());
             }
         }
+        if(TestFrame==76)Shot(TEXT("TrustDone.png"));
         if(TestFrame==79){
+            UE_LOG(LogTemp,Display,TEXT("TRUST angel=%d demon=%d"),Trust[0],Trust[1]);
             UE_LOG(LogTemp,Display,TEXT("SHOP quest %d complete %d coins %d"),Kills[1],Completed,Coins);
             Toggle();
         }

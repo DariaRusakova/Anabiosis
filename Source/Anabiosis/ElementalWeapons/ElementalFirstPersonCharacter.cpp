@@ -1,5 +1,6 @@
 #include "ElementalFirstPersonCharacter.h"
 #include "SoulHUD.h"
+#include "TimerManager.h"
 #include "ElementalWeaponComponent.h"
 #include "ElementalFirstPersonAnimInstance.h"
 #include "Camera/CameraComponent.h"
@@ -103,10 +104,10 @@ void AElementalFirstPersonCharacter::BeginPlay()
         USoulHUD::ShowTitle(Cast<APlayerController>(GetController()));
         return;
     }
+    USoulHUD::Attach(Cast<APlayerController>(GetController()));
     if (!ElementalWeapons->IsReady()) return;
     EquipPilgrim();
     StartPosition=GetActorLocation();
-    USoulHUD::Attach(Cast<APlayerController>(GetController()));
     // A stable camera avoids feedback between hand IK, animated head and view.
     UCameraComponent* Camera = GetFirstPersonCameraComponent();
     Camera->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
@@ -145,6 +146,10 @@ void AElementalFirstPersonCharacter::BeginPlay()
 void AElementalFirstPersonCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
+    // In PIE, local possession can happen after BeginPlay and level Blueprint setup.
+    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this](){
+        USoulHUD::Attach(Cast<APlayerController>(GetController()));
+    }));
     ElementalWeapons->BindInputs(PlayerInputComponent);
 }
 
