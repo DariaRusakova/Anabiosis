@@ -52,10 +52,6 @@ void Burst(UWorld* World,UNiagaraSystem* FX,FVector Location,FVector Normal=FVec
   C->SetAutoDestroy(true);
 }
 }
-UEnemyVisualComponent::UEnemyVisualComponent()
-{
- PrimaryComponentTick.bCanEverTick=true; PrimaryComponentTick.TickInterval=.04f;
-}
 void UEnemyVisualComponent::BeginPlay()
 {
  Super::BeginPlay();
@@ -63,12 +59,11 @@ void UEnemyVisualComponent::BeginPlay()
  if (!Character) {SetComponentTickEnabled(false);return;}
  Mesh=Character->GetMesh();
  if (!Mesh) return;
- for(int32 I=0;I<OverrideMaterials.Num();++I) if(OverrideMaterials[I]) Mesh->SetMaterial(I,OverrideMaterials[I]);
+ SetupVariant();
+ if(!IsKnight)for(int32 I=0;I<OverrideMaterials.Num();++I) if(OverrideMaterials[I]) Mesh->SetMaterial(I,OverrideMaterials[I]);
  BaseLocation=Mesh->GetRelativeLocation();
- if (Style==EEnemyVisualStyle::FastDemon)
-  Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D()*FVector(.78,.78,1.13));
  const bool Angel=Style==EEnemyVisualStyle::Angel || Style==EEnemyVisualStyle::FlyingAngel;
- for (int32 I=0;I<Mesh->GetNumMaterials();++I)
+ if(!IsKnight)for (int32 I=0;I<Mesh->GetNumMaterials();++I)
   if (UMaterialInstanceDynamic* M=Mesh->CreateDynamicMaterialInstance(I))
   {
    // Existing material parameters are preserved; authored variants add these where needed.
@@ -95,8 +90,8 @@ void UEnemyVisualComponent::Destroyed(AActor*) {PlayDeath();}
 void UEnemyVisualComponent::PlayHit(FVector Location)
 {
  if(Dead || GetWorld()->GetTimeSeconds()-LastHitTime<.08f) return;
- ++HitCount; LastHitTime=GetWorld()->GetTimeSeconds(); Flash=.13f;
- Burst(GetWorld(),HitFX,Location);
+ ++HitCount; LastHitTime=GetWorld()->GetTimeSeconds(); Flash=.18f;
+ ShowImpact(Location);
 }
 void UEnemyVisualComponent::PlayDeath()
 {
@@ -112,10 +107,9 @@ void UEnemyVisualComponent::TickComponent(float Dt,ELevelTick Type,FActorCompone
   if(Health<=0) PlayDeath(); else PlayHit(GetOwner()->GetActorLocation()+FVector(0,0,35));
  }
  PreviousHealth=Health;
- if(Mesh && !Dead && Style==EEnemyVisualStyle::FlyingAngel)
-  Mesh->SetRelativeLocation(BaseLocation+FVector(0,0,65+9*FMath::Sin(GetWorld()->GetTimeSeconds()*2.2f)));
  Flash=FMath::Max(0.f,Flash-Dt);
- for(UMaterialInstanceDynamic* M:Materials) M->SetScalarParameterValue(TEXT("HitFlash"),Flash>0 ? Flash/.13f : 0);
+ UpdateVariant(Dt);
+ for(UMaterialInstanceDynamic* M:Materials) M->SetScalarParameterValue(TEXT("HitFlash"),Flash>0 ? Flash/.18f : 0);
 }
 AVisualPuddle::AVisualPuddle()
 {
@@ -125,12 +119,17 @@ AVisualPuddle::AVisualPuddle()
 }
 AVisualPolishDirector::AVisualPolishDirector()
 {
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+ SkyMaterial=Sky.Object;SigilMaterial=Sigil.Object;SigilPlane=Plane.Object;
  PrimaryActorTick.bCanEverTick=true; PrimaryActorTick.TickInterval=.1f;
  RootComponent=CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 void AVisualPolishDirector::BeginPlay()
 {
  Super::BeginPlay();
+ SetupAtmosphere();
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
   const FString Path=Actor->GetClass()->GetPathName();
@@ -172,6 +171,15 @@ void AVisualPolishDirector::ConfigureProjectile(AActor* Actor)
 void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
+#if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("ViewReview")))ReviewViewModels();
+ if(FParse::Param(FCommandLine::Get(),TEXT("EncounterReview")))ReviewEncounters();
+ if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
+#endif
+ if(auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
+    if(Hero->GetActorLocation().Z < -950.f)Hero->ReturnToHub();
+ UpdateAtmosphere();
+ TickSigils();
 #if !UE_BUILD_SHIPPING
  if(FParse::Param(FCommandLine::Get(),TEXT("VisualPolishSmokeTest")))RunSmokeTest(Dt);
 #endif
@@ -197,10 +205,14 @@ void AVisualPolishDirector::Tick(float Dt)
  for(TActorIterator<ACharacter> It(GetWorld());It;++It)
  {
   ACharacter* C=*It;
-  if(C->FindComponentByClass<UEnemyVisualComponent>()) continue;
+  if(C->FindComponentByClass<UEnemyVisualComponent>()){
+   if(C->GetActorLocation().Z < -950.f)C->Destroy();
+   continue;
+  }
   FString Name=C->GetClass()->GetPathName();
   const bool Angel=Name.Contains(TEXT("EnemyAngel")),Demon=Name.Contains(TEXT("EnemyDemon"));
   if(!Angel && !Demon)continue;
+  if(Demon)SpawnSigil(C);
   UEnemyVisualComponent* Visual=NewObject<UEnemyVisualComponent>(C);
   const bool Special=C->ActorHasTag(TEXT("FlyingAngel")) || C->ActorHasTag(TEXT("FastDemon"));
   // Named child Blueprints and explicit tags take priority. Existing untyped spawns alternate cosmetic presets.
@@ -395,7 +407,36 @@ void AVisualPolishDirector::RunSmokeTest(float Dt)
 #endif
 }
 
-
-
-
-
+#if WITH_EDITOR
+void AVisualPolishDirector::ReviewViewModels()
+{
+    auto* Player=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+    auto* PC=UGameplayStatics::GetPlayerController(this,0);
+    if(!PC || !Player || !Player->ElementalWeapons->IsReady())return;
+    auto* Gear=Player->ElementalWeapons.Get();
+    const int Step=ReviewStep++;
+    const int Frame=Step%42;
+    if(Step==0)
+    {
+        Player->SetCanBeDamaged(false);
+        PC->SetControlRotation(FRotator(-4,75,0));
+    }
+    if(Frame==0)
+    {
+        if(Step==0)Gear->SelectFlame();else Gear->SelectWater();
+    }
+    if(Frame==15 || Frame==31)
+        PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::RightMouseButton,
+            Frame==15?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
+    if(Frame==12 || Frame==25 || Frame==39)
+    {
+        const FElementalArmTargets Targets=Gear->GetArmTargets();
+        auto* Arms=Player->GetFirstPersonMesh();
+        double R=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_r")),Arms->GetComponentTransform().TransformPosition(Targets.RightHand));
+        double L=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_l")),Arms->GetComponentTransform().TransformPosition(Targets.LeftHand));
+        UE_LOG(LogTemp,Display,TEXT("VIEW %d %s alpha=%.3f hands=%.1f/%.1f"),Step,*Gear->WeaponMesh->GetStaticMesh()->GetName(),Gear->Frame.AimAlpha,R,L);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("View%d.png"),Step),true,false);
+    }
+    if(Step==83)PC->ConsoleCommand(TEXT("quit"));
+}
+#endif
