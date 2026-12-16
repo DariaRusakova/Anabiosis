@@ -1,7 +1,7 @@
 """Read-only checks for the floor, gateway and bridge geometry on L_VisualPolish."""
 import unreal as u
 from itertools import combinations
-assert u.get_editor_subsystem(u.LevelEditorSubsystem).load_level('/Game/VisualPolish/L_VisualPolish')
+assert u.get_editor_subsystem(u.LevelEditorSubsystem).load_level('/Game/Maps/L_VisualPolish')
 actors=u.get_editor_subsystem(u.EditorActorSubsystem).get_all_level_actors()
 floor=[]
 veils=ash=stones=0

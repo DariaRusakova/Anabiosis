@@ -1,6 +1,6 @@
 import unreal
 L=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-assert L.load_level('/Game/VisualPolish/L_VisualPolish')
+assert L.load_level('/Game/Maps/L_VisualPolish')
 world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 E=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 names={a.get_actor_label() for a in E.get_all_level_actors()}

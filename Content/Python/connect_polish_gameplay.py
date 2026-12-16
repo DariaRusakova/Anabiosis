@@ -27,7 +27,7 @@ assert old_names==new_names,('Gameplay component nodes changed',old_names,new_na
 assert len(cdo.get_editor_property('weapon_loadout'))==2
 assert A.save_loaded_asset(bp,False)
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-assert levels.load_level('/Game/VisualPolish/L_VisualPolish')
+assert levels.load_level('/Game/Maps/L_VisualPolish')
 world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 gm=unreal.load_class(None,'/Game/FirstPerson/Blueprints/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C')
 assert unreal.get_default_object(gm).get_editor_property('default_pawn_class')==cls

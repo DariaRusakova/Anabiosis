@@ -88,8 +88,8 @@ class LevelBuilder:
         index = 1
         while True:
             self.root = f'/Game/LevelDesign/ThreeIslands/Build_{index:03d}'
-            self.map_path = self.root + f'/L_ThreeIslands_{index:03d}'
-            if not unreal.EditorAssetLibrary.does_directory_exist(self.root):
+            self.map_path = f'/Game/Maps/L_ThreeIslands_{index:03d}'
+            if not unreal.EditorAssetLibrary.does_directory_exist(self.root) and not unreal.EditorAssetLibrary.does_asset_exist(self.map_path):
                 break
             index += 1
         REPORT['map'] = self.map_path

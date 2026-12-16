@@ -21,7 +21,7 @@
 ## Проверка
 
 Запуск `UnrealEditor-Cmd.exe` с путём к uproject и параметрами
-`/Game/VisualPolish/L_VisualPolish -game -windowed -EncounterReview`
+`/Game/Maps/L_VisualPolish -game -windowed -EncounterReview`
 создаёт тестовую пару, имитирует движение, попадания и гибель, затем закрывает
 игру. Кадры сохраняются в `Saved/Mobs22.png`, `Mobs33.png`, `Mobs39.png` и
 `Mobs52.png`.

@@ -12,11 +12,11 @@ import unreal
 unreal.EditorPythonScripting.set_keep_python_script_alive(True)
 
 maps = json.loads(os.environ.get('HAND_STARTUP_MAPS', 'null')) or [
-    '/Game/LevelDesign/ThreeIslands/Build_001/L_ThreeIslands_001',
-    '/Game/VisualPolish/L_VisualPolish',
-    '/Game/Weapons/Elemental/Build_003/L_ElementalWeapons_003',
+    '/Game/Maps/L_ThreeIslands_001',
+    '/Game/Maps/L_VisualPolish',
+    '/Game/Maps/L_ElementalWeapons_003',
     '/Game/FirstPerson/Lvl_FirstPerson',
-    '/Game/UI/L_Main_menu',
+    '/Game/Maps/L_Main_menu',
 ]
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 editor = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
@@ -76,7 +76,7 @@ def tick(delta):
                 anim = arms.get_anim_instance() if arms else None
                 components = pawn.get_components_by_class(unreal.SceneComponent)
                 root = next((c for c in components if c.get_name() == 'ElementalWeaponRoot'), None)
-                menu = maps[index] == '/Game/UI/L_Main_menu'
+                menu = maps[index] == '/Game/Maps/L_Main_menu'
                 if menu:
                     checks['menu_has_no_weapon_root'] = root is None
                     controller = unreal.GameplayStatics.get_player_controller(world, 0)
