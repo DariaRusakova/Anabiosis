@@ -160,7 +160,52 @@ def sentinels():
     s.gem((24,0,-4),(4,5,9),ember,4)
     s.save('Basalt')
 
+
+def pilgrim():
+    # Dark enamel, a split circle visor and two complementary stone settings.
+    s=Shape()
+    s.gem((2,0,8),(16,13,16),ink,10)
+    s.arc((14,0,9),9,.94,gold,n=24)
+    for d in [-1,1]:
+        s.rod((18,0,9),(13,d*11,10),1,.6,ice if d==1 else ember)
+        s.rod((11,d*8,0),(14,d*5,-3),2,1,brass)
+        s.rod((-3,d*9,6),(-11,d*14,24),3.5,0,brass)
+    s.gem((18,0,9),(1.5,2.1,6),sun,4)
+    s.save('PilgrimMask')
+    s=Shape()
+    for d in [-1,1]:
+        for j in range(3):
+            s.gem((0,d*(18+3*j),5-j*4),(11,11-j,8),blue if j!=1 else brass)
+        s.rod((12,0,-4),(7,d*20,5),3,4,brass)
+        s.rod((14,0,-5),(10,d*20,4),.8,1,gold)
+    s.gem((9,0,-6),(6,16,17),ink,6)
+    for d in [-1,1]:
+        s.arc((15,0,-5),7,.85,ice if d==1 else ember,d*.15+pi*(d<0),pi-d*.15+pi*(d<0),14)
+    s.gem((16,0,-5),(2,3,6),gold,4)
+    s.save('PilgrimMantle')
+    s=Shape()
+    for start,end,r1,r2,m in [(0,1,4.6,4.9,gold),(1,4,4.85,4.9,ink),(4,4.6,4.98,5,brass),
+        (4.6,11,4.9,5.45,blue),(11,12,5.5,5.5,gold),(12,14,5.45,5.55,ink),(14,15,5.6,5.6,brass)]:
+        s.rod((start,0,0),(end,0,0),r1,r2,m,12)
+    for j in range(8):
+        n=radial(j*tau/8)
+        s.rod(add((2,0,0),scale(n,4.8)),add((10,0,0),scale(n,5.3)),.25,.38,gold,5)
+        s.gem(add((7,0,0),scale(n,5.1)),(2.2,.72,.72),ice if j%2 else sun,4)
+    s.save('PilgrimCuff')
+    s=Shape()
+    s.rod((0,0,-4),(0,0,4),17,15,blue,12)
+    for z in (-4,3):s.rod((0,0,z),(0,0,z+1),17.3,17.3,brass,12)
+    s.gem((16,0,0),(3,6,7),gold,4)
+    s.gem((19,0,0),(1.7,3,4),ice,4)
+    for d in [-1,1]:
+        for j in range(3):
+            s.gem((1,d*(16+j*1.6),-4-j*5),(12,4,8),brass if j==1 else blue)
+        s.rod((13,4*d,-2),(11,9*d,-26),2.7,1,gold,4)
+    s.gem((12,0,-12),(3,9,18),blue,4)
+    s.save('PilgrimBelt')
+
 if __name__=='__main__':
     seraph()
     viper()
     sentinels()
+    pilgrim()
