@@ -225,12 +225,24 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
     }
     const auto Progress=FString::Printf(TEXT("Ангелы  %d%s      Демоны  %d%s"),Kills[0],Goals[0]>0?*FString::Printf(TEXT(" / %d"),Goals[0]):TEXT(""),Kills[1],Goals[1]>0?*FString::Printf(TEXT(" / %d"),Goals[1]):TEXT(""));
     if(!Open){
-        if(!Offer){
+        constexpr float MaxTrust=1000.f; // BPC_Reputation caps each faction separately.
+        Frame(X-238,24,476,60,Ink,Bronze);
+        Text(X-41,42,TEXT("ДОВЕРИЕ"),12,Gold);
+        for(int I=0;I<2;++I){
+            const float A=X+(I?60:-218);
+            const auto Tint=I?Ember:Ice;
+            Text(A,32,I?TEXT("ДЕМОНЫ"):TEXT("АНГЕЛЫ"),12,Tint);
+            Text(A+82,34,FString::Printf(TEXT("%d / %d"),Trust[I],int32(MaxTrust)),10,Ivory);
+            for(int J=0;J<10;++J){
+                float Left=A+J*16;
+                Box(Left,59,14,9,Wine);
+                Box(Left,59,14*FMath::Clamp(Trust[I]*10.f/MaxTrust-J,0.f,1.f),9,Tint);
+            }
+        }
+        if(Active || Completed){
             Frame(25,24,340,74,Ink,Bronze);
             Gem(47,47,6,Gold);
-            const FString QuestTitle=Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):Active?TEXT("ЗАДАНИЕ АНГЕЛА"):
-                GiverDistance>300?FString::Printf(TEXT("АНГЕЛ    /    ЗАДАНИЕ В %.0f М"),GiverDistance/100):TEXT("[ E ]    ЗАДАНИЕ АНГЕЛА");
-            Text(64,35,QuestTitle,12,Gold);
+            Text(64,35,Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):TEXT("ЗАДАНИЕ АНГЕЛА"),12,Gold);
             Text(43,60,Progress,14,Ivory);
         }
         Frame(W-158,25,132,53,Ink,Bronze);
@@ -255,7 +267,7 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             Box(X-2,Y-2,5,5,Coal);Box(X-1,Y-1,3,3,Ivory);
             Frame(X-156,H-81,312,44,Ink,Near?Gold:Bronze);
             Gem(X-138,H-59,5,Gold);Gem(X+138,H-59,5,Gold);
-            Text(X-120,H-70,NoticeTime>0?Notice:Near?TEXT("[ B ]   Магазин у портала"):FString::Printf(TEXT("Магазин у портала   •   %.0f м"),Distance/100),13,Ivory);
+            Text(X-120,H-70,NoticeTime>0?Notice:Giver.IsValid() && GiverDistance<=300 && !Active && !Completed?TEXT("[ E ]   Поговорить с ангелом"):Near?TEXT("[ B ]   Магазин у портала"):FString::Printf(TEXT("Магазин у портала   •   %.0f м"),Distance/100),13,Ivory);
         }
         return L;
     }
@@ -560,6 +572,16 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             auto Num=[H](FName Key){auto* P=FindFProperty<FIntProperty>(H->GetClass(),Key);return P?P->GetPropertyValue_InContainer(H):0;};
             auto Flag=[H](FName Key){auto* P=FindFProperty<FBoolProperty>(H->GetClass(),Key);return P && P->GetPropertyValue_InContainer(H);};
             H->bShowHUD=false;
+            for(auto* Component:H->GetComponents()){
+                if(Component->GetClass()->GetName()!=TEXT("BPC_Reputation_C"))continue;
+                auto Read=[Component](FName Name){
+                    auto* P=FindFProperty<FIntProperty>(Component->GetClass(),Name);
+                    return P?P->GetPropertyValue_InContainer(Component):0;
+                };
+                Trust[0]=Read(TEXT("AngelReputation"));
+                Trust[1]=Read(TEXT("DemonReputation"));
+                break;
+            }
             Active=Flag(TEXT("QuestActive"));
             Completed|=Flag(TEXT("QuestComplete"));
             GiverDistance=Giver.IsValid()?FVector::Dist(Pawn->GetActorLocation(),Giver->GetActorLocation()):0.f;
@@ -591,6 +613,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             Key(EKeys::E,false);
             UE_LOG(LogTemp,Display,TEXT("ANGEL distant %d"),!Open && !Offer && GiverDistance>300);
         }
+        if(TestFrame==6)Shot(TEXT("TrustIdle.png"));
         if(TestFrame==8){
             Pawn->GetCharacterMovement()->DisableMovement();
             Pawn->SetActorLocation(FVector(0,-250,170));
@@ -624,7 +647,9 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 H->ProcessEvent(Fn,Args.GetStructMemory());
             }
         }
+        if(TestFrame==76)Shot(TEXT("TrustDone.png"));
         if(TestFrame==79){
+            UE_LOG(LogTemp,Display,TEXT("TRUST angel=%d demon=%d"),Trust[0],Trust[1]);
             UE_LOG(LogTemp,Display,TEXT("SHOP quest %d complete %d coins %d"),Kills[1],Completed,Coins);
             Toggle();
         }

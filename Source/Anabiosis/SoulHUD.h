@@ -39,6 +39,7 @@ private:
     float GiverDistance=0;
     int32 Previous[2]={};
     bool Initialized=false;
+    int32 Trust[2]={};
     int32 Coins=0, Levels[2]={1,1}, Kills[2]={}, Goals[2]={}, Slot=0, Selected=0;
     float HP=100, MaxHP=100, Distance=0, NoticeTime=0;
     bool Open=false, Near=false, Completed=false, Active=false, Offer=false;
