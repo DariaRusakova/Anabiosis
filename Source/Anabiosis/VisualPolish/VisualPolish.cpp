@@ -172,6 +172,7 @@ void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
 #if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("ViewReview")))ReviewViewModels();
  if(FParse::Param(FCommandLine::Get(),TEXT("EncounterReview")))ReviewEncounters();
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
 #endif
@@ -405,3 +406,36 @@ void AVisualPolishDirector::RunSmokeTest(float Dt)
  }
 #endif
 }
+
+#if WITH_EDITOR
+void AVisualPolishDirector::ReviewViewModels()
+{
+    auto* Player=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+    auto* PC=UGameplayStatics::GetPlayerController(this,0);
+    if(!PC || !Player || !Player->ElementalWeapons->IsReady())return;
+    auto* Gear=Player->ElementalWeapons.Get();
+    const int Step=ReviewStep++;
+    const int Frame=Step%42;
+    if(Step==0)
+    {
+        Player->SetCanBeDamaged(false);
+        PC->SetControlRotation(FRotator(-4,75,0));
+    }
+    if(Frame==0)
+    {
+        if(Step==0)Gear->SelectFlame();else Gear->SelectWater();
+    }
+    if(Frame==15)Gear->StartAim();
+    if(Frame==31)Gear->StopAim();
+    if(Frame==12 || Frame==25 || Frame==39)
+    {
+        const FElementalArmTargets Targets=Gear->GetArmTargets();
+        auto* Arms=Player->GetFirstPersonMesh();
+        double R=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_r")),Arms->GetComponentTransform().TransformPosition(Targets.RightHand));
+        double L=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_l")),Arms->GetComponentTransform().TransformPosition(Targets.LeftHand));
+        UE_LOG(LogTemp,Display,TEXT("VIEW %d %s alpha=%.3f hands=%.1f/%.1f"),Step,*Gear->WeaponMesh->GetStaticMesh()->GetName(),Gear->Frame.AimAlpha,R,L);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("View%d.png"),Step),false,false);
+    }
+    if(Step==83)PC->ConsoleCommand(TEXT("quit"));
+}
+#endif

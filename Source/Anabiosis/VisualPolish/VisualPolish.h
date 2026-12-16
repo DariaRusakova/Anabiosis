@@ -125,6 +125,7 @@ private:
 #if WITH_EDITOR
  void CaptureAtmosphere();
  void ReviewEncounters();
+ void ReviewViewModels();
  int32 ReviewStep=0;
 #endif
  void ConfigureProjectile(AActor* Actor);

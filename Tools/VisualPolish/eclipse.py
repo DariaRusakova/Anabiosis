@@ -204,8 +204,79 @@ def pilgrim():
     s.gem((12,0,-12),(3,9,18),blue,4)
     s.save('PilgrimBelt')
 
+
+def conduits():
+    # Caged solar ember and suspended tidal crystal. Both carry the hero's split disc.
+    for water in (False,True):
+        s=Shape()
+        z=5 if water else 2
+        def at(x):return (x,0,z)
+        def band(x,y,r,q,m,n=12):s.rod(at(x),at(y),r,q,m,n)
+        metal=bone if water else brass
+        glow=ice if water else ember
+        dark=blue if water else iron
+        end=39 if water else 62
+        s.rod((-6,0,-10),(-2,0,z),2.3,2.9,ink,8)
+        for j in range(4):
+            p=(-5.8+j*.8,0,-9.5+j*2)
+            s.rod(p,add(p,(.23,0,.58)),2.7,2.75,brass)
+        if not water:
+            s.rod((21,-4,-12),(21,-4,1),2.2,2.65,ink)
+            s.rod((21,-4,-13),(21,-4,-11),2.5,2.7,brass)
+        base=4.5 if water else 6.
+        band(-6,-3,base*.76,base,metal)
+        band(-3,8,base,base,dark)
+        band(8,10,base,base*.88,metal)
+        for x,m in [(-3,brass),(-1,glow),(0,gold),(6,gold),(7,glow)]:
+            band(x,x+.48,base+.16,base+.16,m)
+        s.arc(at(-6.2),base*.7,.34,gold,n=16)
+        band(-6.3,-6,base*.64,base*.64,ink)
+        s.arc(at(-6.4),base*.48,.16,glow,n=16)
+        s.gem(at(-6.6),(.85,base*.22,base*.43),glow,4)
+        for j in range(8):
+            v=radial(tau*j/8)
+            s.gem(add(at(-6.35),scale(v,base*.62)),(.35,.28,.28),bone,4)
+        if water:
+            band(10,14,4,2.8,sea)
+            s.gem(at(21),(10,4.2,4.2),ice,8)
+            for j in range(6):
+                v=radial(tau*j/6)
+                a,b,c=[add(at(x),scale(v,r)) for x,r in [(8,3.5),(19,6.7),(33,3.8)]]
+                s.rod(a,b,1.45,1.15,bone,5)
+                s.rod(b,c,1.15,.44,gold,5)
+                s.gem(b,(2,1.5,1.5),sea,6)
+            for x,r in [(17,7.3),(23,7.7),(29,6.6)]:
+                s.arc(at(x),r,.5,bone if x==23 else gold,n=18)
+                s.arc(at(x+.5),r-.52,.18,ice,n=18)
+            band(30,34,3,4,blue)
+            band(34,36,4.2,3.9,bone)
+            band(36,38,3.4,2.4,sea)
+            band(38,end,2.5,2.5,ice)
+        else:
+            band(10,24,5.5,6.2,ruby)
+            band(24,27,6.4,5.8,gold)
+            band(27,48,4.7,4.7,ember)
+            for j in range(8):
+                v=radial((j+.5)*tau/8)
+                def point(x,r):return add(at(x),scale(v,r))
+                s.rod(point(8,5),point(18,6.3),1.4,1.15,iron,5)
+                s.rod(point(18,6.3),point(25,6.1),1.15,.6,brass,5)
+                s.rod(point(11,5.9),point(21,6.9),.35,.22,ember,5)
+                s.rod(point(26,5),point(46,5.6),1.45,1.15,iron,5)
+                s.rod(point(46,5.6),point(59,8.5),2.25,0,brass,5)
+                s.gem(point(46,6.6),(2.3,1,1),sun)
+            for x in [28,36,44]:
+                band(x,x+1.2,6.7,6.7,brass)
+                band(x+1.2,x+1.8,6.3,6.3,gold)
+            band(46,54,5.8,4.1,ruby)
+            band(54,56,4.6,4.6,brass)
+            band(56,60,4.2,5.1,iron)
+            band(60,end,5.3,5.3,ember)
+        s.save('Tide' if water else 'Solstice')
+
 if __name__=='__main__':
     seraph()
     viper()
     sentinels()
     pilgrim()
+    conduits()
