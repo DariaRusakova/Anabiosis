@@ -1,4 +1,5 @@
 #include "ElementalFirstPersonCharacter.h"
+#include "SoulHUD.h"
 #include "ElementalWeaponComponent.h"
 #include "ElementalFirstPersonAnimInstance.h"
 #include "Camera/CameraComponent.h"
@@ -13,7 +14,13 @@ AElementalFirstPersonCharacter::AElementalFirstPersonCharacter()
 void AElementalFirstPersonCharacter::BeginPlay()
 {
     Super::BeginPlay();
+    if(GetWorld()->GetMapName().EndsWith(TEXT("L_Main_menu"))){
+        USoulHUD::ShowTitle(Cast<APlayerController>(GetController()));
+        return;
+    }
     if (!ElementalWeapons->IsReady()) return;
+    StartPosition=GetActorLocation();
+    USoulHUD::Attach(Cast<APlayerController>(GetController()));
     // A stable camera avoids feedback between hand IK, animated head and view.
     UCameraComponent* Camera = GetFirstPersonCameraComponent();
     Camera->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
@@ -39,4 +46,20 @@ void AElementalFirstPersonCharacter::UnPossessed()
 {
     ElementalWeapons->ReleaseInput();
     Super::UnPossessed();
+}
+
+float AElementalFirstPersonCharacter::TakeDamage(float Amount, FDamageEvent const& Event, AController* Source, AActor* Causer)
+{
+    if(!ElementalWeapons->IsReady() || !GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")))
+        return Super::TakeDamage(Amount,Event,Source,Causer);
+    if(GetWorld()->GetTimeSeconds()<GraceUntil || !CanBeDamaged())return 0;
+    const float Applied=Super::TakeDamage(Amount*(1.f-.1f*Protection[ElementalWeapons->EquippedSlot()]),Event,Source,Causer);
+    SoulHealth=FMath::Clamp(SoulHealth-Applied,0.f,100.f);
+    if(SoulHealth<=0.f){
+        ElementalWeapons->CancelForMenu();
+        SetActorLocation(StartPosition,false,nullptr,ETeleportType::TeleportPhysics);
+        SoulHealth=100.f;
+        GraceUntil=GetWorld()->GetTimeSeconds()+3;
+    }
+    return Applied;
 }

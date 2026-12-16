@@ -20,6 +20,12 @@ public:
     bool bRequireVisualDirector = false;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Elemental Weapons")
     TObjectPtr<UElementalWeaponComponent> ElementalWeapons;
+    float SoulHealth=100.f;
+    int32 Protection[2]={};
+    virtual float TakeDamage(float Amount, FDamageEvent const& Event, AController* Source, AActor* Causer) override;
+private:
+    FVector StartPosition;
+    float GraceUntil=0;
 protected:
     virtual void BeginPlay() override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
