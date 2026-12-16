@@ -91,10 +91,11 @@ void USoulHUD::TitleAction(int32 Index)
 }
 void USoulHUD::Attach(APlayerController* PC)
 {
-    if(!PC || !PC->IsLocalController() || !PC->GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish"))) return;
+    if(!PC || !PC->IsLocalController() || PC->GetWorld()->GetMapName().EndsWith(TEXT("L_Main_menu"))) return;
     TArray<UUserWidget*> Found;
     UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,Found,StaticClass(),true);
-    if(!Found.IsEmpty()) return;
+    for(auto* Widget:Found)
+        if(Widget->GetOwningPlayer()==PC && Widget->GetWorld()==PC->GetWorld())return;
     auto* UI=CreateWidget<USoulHUD>(PC,StaticClass());
     UI->WidgetTree->RootWidget=UI->WidgetTree->ConstructWidget<UCanvasPanel>();
     UI->SetIsFocusable(true);
@@ -604,6 +605,11 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         if(!Offer && Near && PC->WasInputKeyJustPressed(EKeys::B)) Toggle();
     }
 #if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("DirectHUDTest")) && ++TestFrame==24){
+        TArray<UUserWidget*> Widgets;
+        UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,Widgets,StaticClass(),true);
+        UE_LOG(LogTemp,Display,TEXT("DIRECT map=%s count=%d visible=%d"),*GetWorld()->GetMapName(),Widgets.Num(),IsVisible());
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("ShopSmoke"))){
         ++TestFrame;
         auto Shot=[](const TCHAR* File){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File,true,false);};
