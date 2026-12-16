@@ -20,10 +20,18 @@ public:
     bool bRequireVisualDirector = false;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Elemental Weapons")
     TObjectPtr<UElementalWeaponComponent> ElementalWeapons;
+    void ReturnToHub();
     float SoulHealth=100.f;
     int32 Protection[2]={};
     virtual float TakeDamage(float Amount, FDamageEvent const& Event, AController* Source, AActor* Causer) override;
 private:
+    void EquipPilgrim();
+    UPROPERTY() TObjectPtr<class UStaticMesh> Belt;
+    UPROPERTY() TObjectPtr<class USkeletalMesh> Pilgrim;
+    UPROPERTY() TObjectPtr<class UStaticMesh> Mask;
+    UPROPERTY() TObjectPtr<class UStaticMesh> Mantle;
+    UPROPERTY() TObjectPtr<class UStaticMesh> Cuff;
+    UPROPERTY() TObjectPtr<class UMaterialInterface> Cloth;
     FVector StartPosition;
     float GraceUntil=0;
 protected:
