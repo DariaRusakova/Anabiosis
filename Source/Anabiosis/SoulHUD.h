@@ -22,6 +22,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<class UButton> ExitButton;
     TSharedPtr<class IInputProcessor> MenuPointer;
     bool Title=false, ConfirmExit=false, Leaving=false;
+    double LoadStart=0;
+    int32 LoadFrames=0;
     void TitleAction(int32 Index);
     int32 TestFrame=0;
     void Toggle();

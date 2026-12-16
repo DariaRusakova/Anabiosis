@@ -1,4 +1,6 @@
 #include "SoulHUD.h"
+#include "SoulLoadingScreen.h"
+#include "MoviePlayer.h"
 #include "Framework/Application/SlateApplication.h"
 #include "PortalSky.h"
 #include "Engine/Texture2D.h"
@@ -80,7 +82,12 @@ void USoulHUD::TitleAction(int32 Index)
     if(Index==1 && !ConfirmExit){ConfirmExit=true;Selected=0;return;}
     if(ConfirmExit && Index==0){ConfirmExit=false;Selected=0;return;}
     Leaving=true;
-    (Index==0?PlayButton:ExitButton)->OnClicked.Broadcast();
+    if(Index==1){
+        ExitButton->OnClicked.Broadcast();
+        return;
+    }
+    LoadStart=FPlatformTime::Seconds();
+    GetOwningPlayer()->bShowMouseCursor=false;
 }
 void USoulHUD::Attach(APlayerController* PC)
 {
@@ -104,6 +111,7 @@ int Cost(int Level) {return Level==1?30:70;}
 }
 int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool) const
 {
+    if(LoadStart>0)return SSoulLoadingScreen::Draw(G,Out,L,LoadStart);
     if(!Title && !Player.IsValid()) return L;
     const float S=UiScale(G.GetLocalSize());
     if(S<=0) return L;
@@ -477,6 +485,25 @@ void USoulHUD::NativeDestruct()
 void USoulHUD::NativeTick(const FGeometry& G,float DT)
 {
     Super::NativeTick(G,DT);
+    if(LoadStart>0){
+        InvalidateLayoutAndVolatility();
+#if WITH_EDITOR
+        if(LoadFrames==0 && FParse::Param(FCommandLine::Get(),TEXT("TitleSmoke")))
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Loading.png"),true,false);
+#endif
+        // Paint the transition in the viewport before handing off to MoviePlayer.
+        if(++LoadFrames==3){
+            if(IsMoviePlayerEnabled() && GetMoviePlayer()){
+                FLoadingScreenAttributes Screen;
+                Screen.bAutoCompleteWhenLoadingCompletes=true;
+                Screen.bMoviesAreSkippable=false;
+                Screen.WidgetLoadingScreen=SNew(SSoulLoadingScreen).StartTime(LoadStart);
+                GetMoviePlayer()->SetupLoadingScreen(Screen);
+            }
+            PlayButton->OnClicked.Broadcast();
+        }
+        return;
+    }
     if(Title){
 #if WITH_EDITOR
         if(FParse::Param(FCommandLine::Get(),TEXT("TitleSmoke"))){
