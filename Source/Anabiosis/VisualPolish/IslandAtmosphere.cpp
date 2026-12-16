@@ -147,7 +147,7 @@ void AVisualPolishDirector::CaptureAtmosphere()
     Player->SetCanBeDamaged(false);
     Player->GetCharacterMovement()->DisableMovement();
     const int Stage=ReviewStep/17,Frame=ReviewStep++%17;
-    if(Stage==5){
+    if(Stage==10){
         if(Frame==0)Player->SetActorLocation(FVector(0,0,-1100));
         if(Frame==6){
             UE_LOG(LogTemp,Display,TEXT("WORLD fall return %s sigils %d"),*Player->GetActorLocation().ToString(),Sigils.Num());
@@ -155,10 +155,11 @@ void AVisualPolishDirector::CaptureAtmosphere()
         }
         return;
     }
-    const FVector Points[]={{-520,-2130,115},{-7600,-1900,680},{0,-2500,600},{8500,-2300,460},{8500,-2100,320}};
+    const FVector Points[]={{-520,-2130,115},{-7600,-1900,680},{0,-2500,600},{8500,-2300,460},{8500,-2100,320},
+        {-620,780,150},{-8500,1180,755},{8500,1180,755},{2050,-1350,115},{2510,-1350,115}};
     if(Frame==0 && Stage!=0){
         Player->SetActorLocation(Points[Stage]);
-        PC->SetControlRotation(FRotator(Stage==4?-31:9,76,0));
+        PC->SetControlRotation(FRotator(Stage==4?-31:Stage>=8?-24:Stage==5?0:9,Stage==5?34:Stage>=8?0:Stage>=6?90:76,0));
         if(Stage==4){
             UClass* Class=LoadClass<ACharacter>(nullptr,TEXT("/Game/VisualPolish/BP_EnemyDemonNormal.BP_EnemyDemonNormal_C"));
             if(Class){
@@ -167,9 +168,13 @@ void AVisualPolishDirector::CaptureAtmosphere()
             }
         }
     }
+    if(Stage>=8)Player->SetActorLocation(Points[Stage]+FVector(Frame*27,0,0));
+    if(Stage>=8 && (Frame==4 || Frame==9))
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Seam%d_%d.png"),Stage,Frame),false,false);
     if(Frame==(Stage==4?7:14)){
         UE_LOG(LogTemp,Display,TEXT("WORLD stage %d realm %.2f sigils %d"),Stage,LastRealm,Sigils.Num());
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Island%d.png"),Stage),false,false);
     }
 }
 #endif
+
