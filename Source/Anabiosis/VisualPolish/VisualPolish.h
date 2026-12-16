@@ -92,6 +92,7 @@ class ANABIOSIS_API AVisualPolishDirector : public AActor
  GENERATED_BODY()
 public:
  AVisualPolishDirector();
+ static AVisualPolishDirector* ForEffects(UWorld* World);
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> FlameFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> WaterFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> DemonHitFX;
@@ -110,6 +111,7 @@ protected:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  virtual void Tick(float Dt) override;
 private:
+ bool bEffectsOnly=false;
  void SetupAtmosphere();
  void UpdateAtmosphere();
  void SpawnSigil(ACharacter* Demon);

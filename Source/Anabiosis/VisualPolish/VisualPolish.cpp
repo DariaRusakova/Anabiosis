@@ -19,6 +19,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "EngineUtils.h"
 #include "UObject/UnrealType.h"
 #include "UObject/Stack.h"
@@ -119,6 +120,12 @@ AVisualPuddle::AVisualPuddle()
 }
 AVisualPolishDirector::AVisualPolishDirector()
 {
+ // Maps without placed VFX still need hard references for cooking and direct PIE.
+ static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Fire(TEXT("/Game/VisualPolish/NS_FlameStream.NS_FlameStream"));
+ static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Splash(TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));
+ static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Sparks(TEXT("/Game/VisualPolish/NS_DemonHit.NS_DemonHit"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Pool(TEXT("/Game/VisualPolish/M_WaterPuddle.M_WaterPuddle"));
+ FlameFX=Fire.Object; WaterFX=Splash.Object; DemonHitFX=Sparks.Object; PuddleMaterial=Pool.Object;
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -126,13 +133,41 @@ AVisualPolishDirector::AVisualPolishDirector()
  PrimaryActorTick.bCanEverTick=true; PrimaryActorTick.TickInterval=.1f;
  RootComponent=CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
+AVisualPolishDirector* AVisualPolishDirector::ForEffects(UWorld* World)
+{
+ if(!World || !World->IsGameWorld())return nullptr;
+ for(TActorIterator<AVisualPolishDirector> It(World);It;++It)return *It;
+
+ // Share one transient instance between local players and across respawns.
+ FActorSpawnParameters Params;
+ Params.ObjectFlags|=RF_Transient;
+ Params.bDeferConstruction=true;
+ Params.OverrideLevel=World->PersistentLevel;
+ auto* FX=World->SpawnActor<AVisualPolishDirector>(Params);
+ if(FX)
+ {
+  FX->bEffectsOnly=true;
+  FX->FinishSpawning(FTransform::Identity);
+ }
+ return FX;
+}
+
 void AVisualPolishDirector::BeginPlay()
 {
  Super::BeginPlay();
- SetupAtmosphere();
+ if(!bEffectsOnly)SetupAtmosphere();
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
   const FString Path=Actor->GetClass()->GetPathName();
+  if(bEffectsOnly)
+  {
+   // Hide legacy visuals only. Leave the map's gameplay, movement and collision intact.
+   if(Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletFire")) ||
+      Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletWater")) ||
+      Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorWater")))
+    Actor->SetActorHiddenInGame(true);
+   return;
+  }
   if(!Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletFire")) && !Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletWater")))return;
   // Deferred Blueprint spawns have not constructed their SCS components yet.
   TWeakObjectPtr<AActor> Projectile=Actor;
@@ -189,7 +224,14 @@ void AVisualPolishDirector::Tick(float Dt)
     UE_LOG(LogTemp,Display,TEXT("VFX_CHECK %s time=%.2f puddles=%d"),File,SmokeElapsed,Live);
    };
    switch(ReviewStep){
-    case 0: Pawn->SetCanBeDamaged(false);PC->SetControlRotation(FRotator(-15,72,0));++ReviewStep;break;
+    case 0:
+    {
+     int Count=0;
+     for(TActorIterator<AVisualPolishDirector> It(GetWorld());It;++It)++Count;
+     UE_LOG(LogTemp,Display,TEXT("VFX_CHECK map=%s directors=%d effectsOnly=%d assets=%d"),
+       *GetWorld()->GetMapName(),Count,bEffectsOnly,FlameFX && WaterFX && PuddleMaterial);
+     Pawn->SetCanBeDamaged(false);PC->SetControlRotation(FRotator(-15,72,0));++ReviewStep;break;
+    }
     case 1: if(SmokeElapsed>1){Press(true);++ReviewStep;}break;
     case 2: if(SmokeElapsed>1.8f){Capture(TEXT("FXFire.png"));++ReviewStep;}break;
     case 3: if(SmokeElapsed>2.1f){Press(false);PC->SetControlRotation(FRotator(-32,98,0));Pawn->ElementalWeapons->SelectWater();++ReviewStep;}break;
@@ -206,10 +248,13 @@ void AVisualPolishDirector::Tick(float Dt)
  if(FParse::Param(FCommandLine::Get(),TEXT("EncounterReview")))ReviewEncounters();
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
 #endif
- if(auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
-    if(Hero->GetActorLocation().Z < -950.f)Hero->ReturnToHub();
- UpdateAtmosphere();
- TickSigils();
+ if(!bEffectsOnly)
+ {
+  if(auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
+   if(Hero->GetActorLocation().Z < -950.f)Hero->ReturnToHub();
+  UpdateAtmosphere();
+  TickSigils();
+ }
 #if !UE_BUILD_SHIPPING
  if(FParse::Param(FCommandLine::Get(),TEXT("VisualPolishSmokeTest")))RunSmokeTest(Dt);
 #endif
@@ -219,6 +264,7 @@ void AVisualPolishDirector::Tick(float Dt)
   if(!M)M=P->Decal->CreateDynamicMaterialInstance();
   if(M)M->SetScalarParameterValue(TEXT("PuddleFade"),FMath::Clamp(P->GetLifeSpan(),0.f,1.f));
  }
+ if(bEffectsOnly)return;
  ScanRemaining-=Dt;
  if(ScanRemaining>0) return; ScanRemaining=.25f;
  for(TActorIterator<AActor> It(GetWorld());It;++It)

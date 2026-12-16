@@ -28,10 +28,17 @@ def material():
     slab=node(u.MaterialExpressionSubstrateSlabBSDF,-255,0)
     for i,prop in enumerate(('DiffuseAlbedo','EmissiveColor')):
         code='float id=floor(UV.x*16.);\n'
-        for j,swatch in enumerate(palette):code+=f'if(id<{j+.5}) return float3{swatch[i]};\n'
+        # The inlay was authored for EV 9.65. Limit emission on brighter
+        # test maps without changing the camera or environment exposure.
+        emissive=prop=='EmissiveColor'
+        if emissive:
+            code='float glowScale = min(1., View.OneOverPreExposure / 800.);\n'+code
+        scale='glowScale * ' if emissive else ''
+        for j,swatch in enumerate(palette):
+            code+=f'if(id<{j+.5}) return {scale}float3{swatch[i]};\n'
         inp=u.CustomInput()
         inp.set_editor_property('input_name','UV')
-        expr=node(u.MaterialExpressionCustom,-640,i*200,inputs=[inp],code=code+'return float3(0.,0.,0.);',output_type=u.CustomMaterialOutputType.CMOT_FLOAT3)
+        expr=node(u.MaterialExpressionCustom,-640,i*200,inputs=[inp],code=code+f'return {scale}float3(0.,0.,0.);',output_type=u.CustomMaterialOutputType.CMOT_FLOAT3)
         assert M.connect_material_expressions(uv,'',expr,'UV')
         link(slab,prop,expr)
     link(slab,'Roughness',node(u.MaterialExpressionConstant,-440,435,r=.38))

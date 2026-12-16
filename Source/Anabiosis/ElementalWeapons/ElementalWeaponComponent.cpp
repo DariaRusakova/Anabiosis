@@ -107,6 +107,7 @@ void UElementalWeaponComponent::BeginPlay()
         UE_LOG(LogTemp, Warning, TEXT("Elemental weapons: assign both generated weapon definitions to WeaponLoadout."));
         return;
     }
+    VisualDirector=AVisualPolishDirector::ForEffects(GetWorld());
     HipFOV = Character->GetFirstPersonCameraComponent()->FieldOfView;
     WeaponRoot = NewObject<USceneComponent>(Character, TEXT("ElementalWeaponRoot"));
     Character->AddInstanceComponent(WeaponRoot);
@@ -295,7 +296,7 @@ void UElementalWeaponComponent::UpdateStream()
 {
     const UElementalWeaponDefinition* Def=Definition();
     if(!VisualDirector.IsValid())
-        for(TActorIterator<AVisualPolishDirector> It(GetWorld());It;++It){VisualDirector=*It;break;}
+        VisualDirector=AVisualPolishDirector::ForEffects(GetWorld());
     AVisualPolishDirector* Director=VisualDirector.Get();
     const bool Active=Frame.Attacking && bTrigger && Def;
     StreamMesh->SetVisibility(Active && Def->StreamMaterial);
