@@ -27,7 +27,7 @@ for p in A.list_assets('/Game/VisualPolish'):
   data=next(o for o in L.subobjects(m) if o.get_class().get_name()=='MaterialEditorOnlyData')
   check(m.get_name()+' front material','FrontMaterial=(Expression=None' not in L.describe_object(data))
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-check('playable map loads',levels.load_level('/Game/VisualPolish/L_VisualPolish'))
+check('playable map loads',levels.load_level('/Game/Maps/L_VisualPolish'))
 actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
 check('one director',sum(isinstance(a,unreal.VisualPolishDirector) for a in actors)==1)
 check('torches',sum('TorchStand' in a.get_actor_label() for a in actors)==12)

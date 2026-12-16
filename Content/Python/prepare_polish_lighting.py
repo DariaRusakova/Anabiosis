@@ -5,7 +5,7 @@ T=unreal.AssetToolsHelpers.get_asset_tools()
 E=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 S=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.new_object(unreal.StaticMeshEditorSubsystem)
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-levels.load_level('/Game/VisualPolish/L_VisualPolish')
+levels.load_level('/Game/Maps/L_VisualPolish')
 world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 world.get_world_settings().set_editor_property('force_no_precomputed_lighting',False)
 # Existing source maps keep Lumen. This copied map explicitly selects baked GI.

@@ -4,7 +4,7 @@ T=unreal.AssetToolsHelpers.get_asset_tools()
 E=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 S=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem) or unreal.new_object(unreal.StaticMeshEditorSubsystem)
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-levels.load_level('/Game/VisualPolish/L_VisualPolish')
+levels.load_level('/Game/Maps/L_VisualPolish')
 world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 actors=E.get_all_level_actors();byname={a.get_actor_label():a for a in actors}
 name='/Game/VisualPolish/SM_Bake_Torch'

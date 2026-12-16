@@ -3,7 +3,7 @@ import math
 import unreal as u
 E=u.get_editor_subsystem(u.EditorActorSubsystem)
 L=u.get_editor_subsystem(u.LevelEditorSubsystem)
-assert L.load_level('/Game/VisualPolish/L_VisualPolish')
+assert L.load_level('/Game/Maps/L_VisualPolish')
 V,R=u.Vector,u.Rotator
 def load(name):
     obj=u.load_asset(name if name.startswith('/') else '/Game/VisualPolish/'+name)

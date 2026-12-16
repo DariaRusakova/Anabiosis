@@ -42,6 +42,21 @@ class ImportCalibration(unittest.TestCase):
             (logs/'UnrealBuild-backup.log').write_text('[ThreeIslands] SAVED '+saved+' | 950 mesh actors\n')
             self.assertEqual(self.math.select_source_map(root,{'success':False,'map':failed}),saved)
 
+    def test_migrated_map_and_newer_successful_build(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            maps = root / 'Content/Maps'
+            maps.mkdir(parents=True)
+            (maps / 'L_ThreeIslands_001.umap').touch()
+            old = {'success': True, 'map': '/Game/LevelDesign/ThreeIslands/Build_001/L_ThreeIslands_001'}
+            self.assertEqual(self.math.select_source_map(root, old), '/Game/Maps/L_ThreeIslands_001')
+            (maps / 'L_ThreeIslands_002.umap').touch()
+            logs = root / 'Saved/ThreeIslands'
+            logs.mkdir(parents=True)
+            newer = '/Game/Maps/L_ThreeIslands_002'
+            (logs / 'UnrealBuild.log').write_text('[ThreeIslands] SAVED ' + newer)
+            self.assertEqual(self.math.select_source_map(root, old), newer)
+
     def test_unknown_existing_islands_never_silently_fall_back_to_newworld(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

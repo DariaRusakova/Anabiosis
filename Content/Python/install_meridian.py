@@ -114,5 +114,5 @@ def install(path):
     assert levels.save_current_level()
     u.log('MERIDIAN saved '+path)
 
-for path in ['/Game/VisualPolish/L_VisualPolish','/Game/LevelDesign/ThreeIslands/Build_001/L_ThreeIslands_001']:
+for path in ['/Game/Maps/L_VisualPolish','/Game/Maps/L_ThreeIslands_001']:
     install(path)

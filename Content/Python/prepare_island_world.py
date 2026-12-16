@@ -3,7 +3,7 @@ import unreal as u
 A=u.get_editor_subsystem(u.EditorAssetSubsystem)
 E=u.get_editor_subsystem(u.EditorActorSubsystem)
 L=u.get_editor_subsystem(u.LevelEditorSubsystem)
-assert L.load_level('/Game/VisualPolish/L_VisualPolish')
+assert L.load_level('/Game/Maps/L_VisualPolish')
 actors=E.get_all_level_actors()
 sky=A.load_asset('/Game/VisualPolish/M_IslandSky')
 materials=set()
