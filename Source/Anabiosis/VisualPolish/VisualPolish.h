@@ -33,6 +33,26 @@ protected:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  virtual void TickComponent(float Dt,ELevelTick TickType,FActorComponentTickFunction* Fn) override;
 private:
+ void SetupVariant();
+ void UpdateVariant(float Dt);
+ void ShowImpact(FVector Location);
+ UPROPERTY() TObjectPtr<class USkeletalMesh> Knight;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Hover;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Fly;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Flinch;
+ UPROPERTY() TObjectPtr<UStaticMesh> Crest;
+ UPROPERTY() TObjectPtr<UStaticMesh> Quad;
+ UPROPERTY() TObjectPtr<UMaterialInterface> ImpactStar;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Star;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Scuttle;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Stalk;
+ UPROPERTY() TObjectPtr<UMaterialInterface> Relic;
+ UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> HitLight;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Accent;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Crown;
+ FLinearColor Glow;
+ float Phase=0,ReactUntil=0;
+ bool Moving=false,IsKnight=false;
  UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Mesh;
  UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
  FVector BaseLocation=FVector::ZeroVector;
@@ -90,6 +110,7 @@ private:
  float LastRealm=-5;
 #if WITH_EDITOR
  void CaptureAtmosphere();
+ void ReviewEncounters();
  int32 ReviewStep=0;
 #endif
  void ConfigureProjectile(AActor* Actor);
@@ -106,5 +127,3 @@ private:
  int32 DemonCount=0,AngelCount=0;
  TArray<TWeakObjectPtr<AVisualPuddle>> Puddles;
 };
-
-

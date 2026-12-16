@@ -52,10 +52,6 @@ void Burst(UWorld* World,UNiagaraSystem* FX,FVector Location,FVector Normal=FVec
   C->SetAutoDestroy(true);
 }
 }
-UEnemyVisualComponent::UEnemyVisualComponent()
-{
- PrimaryComponentTick.bCanEverTick=true; PrimaryComponentTick.TickInterval=.04f;
-}
 void UEnemyVisualComponent::BeginPlay()
 {
  Super::BeginPlay();
@@ -63,12 +59,11 @@ void UEnemyVisualComponent::BeginPlay()
  if (!Character) {SetComponentTickEnabled(false);return;}
  Mesh=Character->GetMesh();
  if (!Mesh) return;
- for(int32 I=0;I<OverrideMaterials.Num();++I) if(OverrideMaterials[I]) Mesh->SetMaterial(I,OverrideMaterials[I]);
+ SetupVariant();
+ if(!IsKnight)for(int32 I=0;I<OverrideMaterials.Num();++I) if(OverrideMaterials[I]) Mesh->SetMaterial(I,OverrideMaterials[I]);
  BaseLocation=Mesh->GetRelativeLocation();
- if (Style==EEnemyVisualStyle::FastDemon)
-  Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D()*FVector(.78,.78,1.13));
  const bool Angel=Style==EEnemyVisualStyle::Angel || Style==EEnemyVisualStyle::FlyingAngel;
- for (int32 I=0;I<Mesh->GetNumMaterials();++I)
+ if(!IsKnight)for (int32 I=0;I<Mesh->GetNumMaterials();++I)
   if (UMaterialInstanceDynamic* M=Mesh->CreateDynamicMaterialInstance(I))
   {
    // Existing material parameters are preserved; authored variants add these where needed.
@@ -95,8 +90,8 @@ void UEnemyVisualComponent::Destroyed(AActor*) {PlayDeath();}
 void UEnemyVisualComponent::PlayHit(FVector Location)
 {
  if(Dead || GetWorld()->GetTimeSeconds()-LastHitTime<.08f) return;
- ++HitCount; LastHitTime=GetWorld()->GetTimeSeconds(); Flash=.13f;
- Burst(GetWorld(),HitFX,Location);
+ ++HitCount; LastHitTime=GetWorld()->GetTimeSeconds(); Flash=.18f;
+ ShowImpact(Location);
 }
 void UEnemyVisualComponent::PlayDeath()
 {
@@ -112,10 +107,9 @@ void UEnemyVisualComponent::TickComponent(float Dt,ELevelTick Type,FActorCompone
   if(Health<=0) PlayDeath(); else PlayHit(GetOwner()->GetActorLocation()+FVector(0,0,35));
  }
  PreviousHealth=Health;
- if(Mesh && !Dead && Style==EEnemyVisualStyle::FlyingAngel)
-  Mesh->SetRelativeLocation(BaseLocation+FVector(0,0,65+9*FMath::Sin(GetWorld()->GetTimeSeconds()*2.2f)));
  Flash=FMath::Max(0.f,Flash-Dt);
- for(UMaterialInstanceDynamic* M:Materials) M->SetScalarParameterValue(TEXT("HitFlash"),Flash>0 ? Flash/.13f : 0);
+ UpdateVariant(Dt);
+ for(UMaterialInstanceDynamic* M:Materials) M->SetScalarParameterValue(TEXT("HitFlash"),Flash>0 ? Flash/.18f : 0);
 }
 AVisualPuddle::AVisualPuddle()
 {
@@ -178,6 +172,7 @@ void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
 #if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("EncounterReview")))ReviewEncounters();
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
 #endif
  if(auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
@@ -410,8 +405,3 @@ void AVisualPolishDirector::RunSmokeTest(float Dt)
  }
 #endif
 }
-
-
-
-
-

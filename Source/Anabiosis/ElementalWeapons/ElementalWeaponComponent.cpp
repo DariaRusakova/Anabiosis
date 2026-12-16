@@ -386,9 +386,10 @@ void UElementalWeaponComponent::UpdateStream()
     }
     if(Impact && Director)
     {
-        Director->WeaponImpact(End,Hit.ImpactNormal,!Flame);
         if(UEnemyVisualComponent* Visual=Hit.GetActor() ? Hit.GetActor()->FindComponentByClass<UEnemyVisualComponent>():nullptr)
             Visual->PlayHit(End);
+        else
+            Director->WeaponImpact(End,Hit.ImpactNormal,!Flame);
     }
 }
 FElementalArmTargets UElementalWeaponComponent::GetArmTargets() const
