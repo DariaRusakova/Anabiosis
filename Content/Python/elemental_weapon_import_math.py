@@ -56,14 +56,17 @@ def select_source_map(project, report):
     if report.get('success') and exists(report.get('map')):
         return report['map']
     saved = {}
-    pattern = r'\[ThreeIslands\]\s+SAVED\s+(/Game/LevelDesign/ThreeIslands/Build_(\d+)/L_ThreeIslands_\d+)\b'
+    pattern = r'\[ThreeIslands\]\s+SAVED\s+(/Game/(?:Maps|LevelDesign/ThreeIslands/Build_\d+)/L_ThreeIslands_(\d+))\b'
     for log in (project / 'Saved/ThreeIslands').glob('UnrealBuild*.log'):
         for package, index in re.findall(pattern, log.read_text(encoding='utf-8', errors='replace')):
             if exists(package) and package != report.get('map'):
                 saved[int(index)] = package
     if saved:
         return saved[max(saved)]
+    if exists('/Game/Maps/L_ThreeIslands_001'):
+        return '/Game/Maps/L_ThreeIslands_001'
     existing = list((project / 'Content/LevelDesign/ThreeIslands').glob('Build_*/L_ThreeIslands_*.umap'))
+    existing.extend((project / 'Content/Maps').glob('L_ThreeIslands_*.umap'))
     if existing:
         raise ValueError('Existing island maps have no successful build report/log. Rebuild the islands once; refusing to silently select NewWorld.')
     return '/Game/NewWorld'

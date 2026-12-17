@@ -114,10 +114,10 @@ class WeaponSetup:
                 raise RuntimeError('Missing original package on disk: ' + str(path))
             self.source_hashes[str(path)] = digest(path)
         index = 1
-        while self.assets.does_directory_exist(f'/Game/Weapons/Elemental/Build_{index:03d}'):
+        while self.assets.does_directory_exist(f'/Game/Weapons/Elemental/Build_{index:03d}') or self.assets.does_asset_exist(f'/Game/Maps/L_ElementalWeapons_{index:03d}'):
             index += 1
         self.root = f'/Game/Weapons/Elemental/Build_{index:03d}'
-        self.map_path = self.root + f'/L_ElementalWeapons_{index:03d}'
+        self.map_path = f'/Game/Maps/L_ElementalWeapons_{index:03d}'
         REPORT.update(generated_folder=self.root, map=self.map_path, source_map=self.source_map)
         write_report()
 
@@ -291,7 +291,7 @@ class WeaponSetup:
         if unreal.get_default_object(mode_class).get_editor_property('default_pawn_class') != player_class:
             raise RuntimeError('Copied game mode did not retain the new player class.')
         # AssetTools supports world duplication; no filesystem copy or source map edits.
-        world = self.tools.duplicate_asset(self.map_path.rsplit('/',1)[1], self.root,
+        world = self.tools.duplicate_asset(self.map_path.rsplit('/',1)[1], self.map_path.rsplit('/',1)[0],
                                           required_asset(self.source_map, unreal.World))
         if not isinstance(world, unreal.World):
             raise RuntimeError('Cannot duplicate source map: ' + self.source_map)

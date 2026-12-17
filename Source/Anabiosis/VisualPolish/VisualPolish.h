@@ -33,6 +33,40 @@ protected:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  virtual void TickComponent(float Dt,ELevelTick TickType,FActorComponentTickFunction* Fn) override;
 private:
+ void SetupVariant();
+ void UpdateVariant(float Dt);
+ void ShowImpact(FVector Location);
+ UPROPERTY() TObjectPtr<class USkeletalMesh> Knight;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Hover;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Fly;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Flinch;
+ UPROPERTY() TObjectPtr<UStaticMesh> Dawn;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Shield;
+ UPROPERTY() TObjectPtr<UStaticMesh> Vigil;
+ UPROPERTY() TObjectPtr<UStaticMesh> Gorget;
+ UPROPERTY() TObjectPtr<UStaticMesh> Ram;
+ UPROPERTY() TObjectPtr<UStaticMesh> Basalt;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Stand;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Jog;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Stagger;
+ UPROPERTY() TObjectPtr<UStaticMesh> Crest;
+ UPROPERTY() TObjectPtr<UStaticMesh> Mantle;
+ UPROPERTY() TObjectPtr<UStaticMesh> Halo;
+ UPROPERTY() TObjectPtr<UStaticMesh> Aegis;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Shoulders;
+ class UStaticMeshComponent* Ornament(UStaticMesh* Model,FName Bone);
+ UPROPERTY() TObjectPtr<UStaticMesh> Quad;
+ UPROPERTY() TObjectPtr<UMaterialInterface> ImpactStar;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Star;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Scuttle;
+ UPROPERTY() TObjectPtr<class UAnimSequence> Stalk;
+ UPROPERTY() TObjectPtr<UMaterialInterface> Relic;
+ UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> HitLight;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Accent;
+ UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Crown;
+ FLinearColor Glow;
+ float Phase=0,ReactUntil=0;
+ bool Moving=false,IsKnight=false;
  UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Mesh;
  UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
  FVector BaseLocation=FVector::ZeroVector;
@@ -58,6 +92,7 @@ class ANABIOSIS_API AVisualPolishDirector : public AActor
  GENERATED_BODY()
 public:
  AVisualPolishDirector();
+ static AVisualPolishDirector* ForEffects(UWorld* World);
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> FlameFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> WaterFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> DemonHitFX;
@@ -76,6 +111,25 @@ protected:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  virtual void Tick(float Dt) override;
 private:
+ bool bEffectsOnly=false;
+ void SetupAtmosphere();
+ void UpdateAtmosphere();
+ void SpawnSigil(ACharacter* Demon);
+ void TickSigils();
+ UPROPERTY() TObjectPtr<UMaterialInterface> SkyMaterial;
+ UPROPERTY() TObjectPtr<UMaterialInterface> SigilMaterial;
+ UPROPERTY() TObjectPtr<UStaticMesh> SigilPlane;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SkyInstance;
+ UPROPERTY(Transient) TObjectPtr<class UExponentialHeightFogComponent> FogLayer;
+ UPROPERTY(Transient) TObjectPtr<class ULightComponent> SunLight;
+ TMap<TWeakObjectPtr<class UStaticMeshComponent>,float> Sigils;
+ float LastRealm=-5;
+#if WITH_EDITOR
+ void CaptureAtmosphere();
+ void ReviewEncounters();
+ void ReviewViewModels();
+ int32 ReviewStep=0;
+#endif
  void ConfigureProjectile(AActor* Actor);
  FDelegateHandle GameplaySpawnHandle;
  void RunSmokeTest(float Dt);
@@ -90,5 +144,3 @@ private:
  int32 DemonCount=0,AngelCount=0;
  TArray<TWeakObjectPtr<AVisualPuddle>> Puddles;
 };
-
-

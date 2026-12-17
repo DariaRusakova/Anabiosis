@@ -19,6 +19,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "EngineUtils.h"
 #include "UObject/UnrealType.h"
 #include "UObject/Stack.h"
@@ -52,10 +53,6 @@ void Burst(UWorld* World,UNiagaraSystem* FX,FVector Location,FVector Normal=FVec
   C->SetAutoDestroy(true);
 }
 }
-UEnemyVisualComponent::UEnemyVisualComponent()
-{
- PrimaryComponentTick.bCanEverTick=true; PrimaryComponentTick.TickInterval=.04f;
-}
 void UEnemyVisualComponent::BeginPlay()
 {
  Super::BeginPlay();
@@ -63,12 +60,11 @@ void UEnemyVisualComponent::BeginPlay()
  if (!Character) {SetComponentTickEnabled(false);return;}
  Mesh=Character->GetMesh();
  if (!Mesh) return;
- for(int32 I=0;I<OverrideMaterials.Num();++I) if(OverrideMaterials[I]) Mesh->SetMaterial(I,OverrideMaterials[I]);
+ SetupVariant();
+ if(!IsKnight)for(int32 I=0;I<OverrideMaterials.Num();++I) if(OverrideMaterials[I]) Mesh->SetMaterial(I,OverrideMaterials[I]);
  BaseLocation=Mesh->GetRelativeLocation();
- if (Style==EEnemyVisualStyle::FastDemon)
-  Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D()*FVector(.78,.78,1.13));
  const bool Angel=Style==EEnemyVisualStyle::Angel || Style==EEnemyVisualStyle::FlyingAngel;
- for (int32 I=0;I<Mesh->GetNumMaterials();++I)
+ if(!IsKnight)for (int32 I=0;I<Mesh->GetNumMaterials();++I)
   if (UMaterialInstanceDynamic* M=Mesh->CreateDynamicMaterialInstance(I))
   {
    // Existing material parameters are preserved; authored variants add these where needed.
@@ -95,8 +91,8 @@ void UEnemyVisualComponent::Destroyed(AActor*) {PlayDeath();}
 void UEnemyVisualComponent::PlayHit(FVector Location)
 {
  if(Dead || GetWorld()->GetTimeSeconds()-LastHitTime<.08f) return;
- ++HitCount; LastHitTime=GetWorld()->GetTimeSeconds(); Flash=.13f;
- Burst(GetWorld(),HitFX,Location);
+ ++HitCount; LastHitTime=GetWorld()->GetTimeSeconds(); Flash=.18f;
+ ShowImpact(Location);
 }
 void UEnemyVisualComponent::PlayDeath()
 {
@@ -112,28 +108,66 @@ void UEnemyVisualComponent::TickComponent(float Dt,ELevelTick Type,FActorCompone
   if(Health<=0) PlayDeath(); else PlayHit(GetOwner()->GetActorLocation()+FVector(0,0,35));
  }
  PreviousHealth=Health;
- if(Mesh && !Dead && Style==EEnemyVisualStyle::FlyingAngel)
-  Mesh->SetRelativeLocation(BaseLocation+FVector(0,0,65+9*FMath::Sin(GetWorld()->GetTimeSeconds()*2.2f)));
  Flash=FMath::Max(0.f,Flash-Dt);
- for(UMaterialInstanceDynamic* M:Materials) M->SetScalarParameterValue(TEXT("HitFlash"),Flash>0 ? Flash/.13f : 0);
+ UpdateVariant(Dt);
+ for(UMaterialInstanceDynamic* M:Materials) M->SetScalarParameterValue(TEXT("HitFlash"),Flash>0 ? Flash/.18f : 0);
 }
 AVisualPuddle::AVisualPuddle()
 {
  Decal=CreateDefaultSubobject<UDecalComponent>(TEXT("WaterDecal")); RootComponent=Decal;
- Decal->DecalSize=FVector(8,65,65);
+ Decal->DecalSize=FVector(6,76,89);
  InitialLifeSpan=5.f;
 }
 AVisualPolishDirector::AVisualPolishDirector()
 {
+ // Maps without placed VFX still need hard references for cooking and direct PIE.
+ static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Fire(TEXT("/Game/VisualPolish/NS_FlameStream.NS_FlameStream"));
+ static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Splash(TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));
+ static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Sparks(TEXT("/Game/VisualPolish/NS_DemonHit.NS_DemonHit"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Pool(TEXT("/Game/VisualPolish/M_WaterPuddle.M_WaterPuddle"));
+ FlameFX=Fire.Object; WaterFX=Splash.Object; DemonHitFX=Sparks.Object; PuddleMaterial=Pool.Object;
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+ SkyMaterial=Sky.Object;SigilMaterial=Sigil.Object;SigilPlane=Plane.Object;
  PrimaryActorTick.bCanEverTick=true; PrimaryActorTick.TickInterval=.1f;
  RootComponent=CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
+AVisualPolishDirector* AVisualPolishDirector::ForEffects(UWorld* World)
+{
+ if(!World || !World->IsGameWorld())return nullptr;
+ for(TActorIterator<AVisualPolishDirector> It(World);It;++It)return *It;
+
+ // Share one transient instance between local players and across respawns.
+ FActorSpawnParameters Params;
+ Params.ObjectFlags|=RF_Transient;
+ Params.bDeferConstruction=true;
+ Params.OverrideLevel=World->PersistentLevel;
+ auto* FX=World->SpawnActor<AVisualPolishDirector>(Params);
+ if(FX)
+ {
+  FX->bEffectsOnly=true;
+  FX->FinishSpawning(FTransform::Identity);
+ }
+ return FX;
+}
+
 void AVisualPolishDirector::BeginPlay()
 {
  Super::BeginPlay();
+ if(!bEffectsOnly)SetupAtmosphere();
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
   const FString Path=Actor->GetClass()->GetPathName();
+  if(bEffectsOnly)
+  {
+   // Hide legacy visuals only. Leave the map's gameplay, movement and collision intact.
+   if(Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletFire")) ||
+      Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletWater")) ||
+      Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorWater")))
+    Actor->SetActorHiddenInGame(true);
+   return;
+  }
   if(!Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletFire")) && !Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletWater")))return;
   // Deferred Blueprint spawns have not constructed their SCS components yet.
   TWeakObjectPtr<AActor> Projectile=Actor;
@@ -172,6 +206,98 @@ void AVisualPolishDirector::ConfigureProjectile(AActor* Actor)
 void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
+#if WITH_EDITOR
+ // Exercise the Blueprint hit graph in isolation, without splash or overlapping floor actors.
+ if(FParse::Param(FCommandLine::Get(),TEXT("WaterDamageCheck")))
+ {
+  SmokeElapsed+=Dt;
+  if(SmokeStage==0 && SmokeElapsed>1.f)
+  {
+   UClass* Water=LoadClass<AActor>(nullptr,TEXT("/Game/FirstPersonFire/BP_BulletWater.BP_BulletWater_C"));
+   FActorSpawnParameters Params;
+   Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   for(const bool Demon:{true,false})
+   {
+    const auto* Path=Demon ? TEXT("/Game/Enemy/BP_EnemyDemon.BP_EnemyDemon_C") : TEXT("/Game/Enemy/BP_EnemyAngel.BP_EnemyAngel_C");
+    UClass* TargetClass=LoadClass<ACharacter>(nullptr,Path);
+    const FVector Location(Demon?0:600,-2200,2000);
+    auto* Target=TargetClass?GetWorld()->SpawnActor<ACharacter>(TargetClass,Location,FRotator::ZeroRotator,Params):nullptr;
+    auto* Source=Water?GetWorld()->SpawnActor<AActor>(Water,Location-FVector(0,140,0),FRotator::ZeroRotator,Params):nullptr;
+    if(!Target || !Source){SmokePass=false;continue;}
+    Target->GetCharacterMovement()->DisableMovement();
+    SmokeEnemies.Add(Target);
+    const float Before=ReadHealth(Target);
+    const FVector Point=Location-FVector(0,40,0);
+    const FHitResult Hit(Target,Target->GetCapsuleComponent(),Point,-FVector::RightVector);
+    Source->NotifyHit(Source->FindComponentByClass<USphereComponent>(),Target,Target->GetCapsuleComponent(),true,
+     Point,Hit.ImpactNormal,FVector::ZeroVector,Hit);
+    const float Loss=Before-ReadHealth(Target);
+    UE_LOG(LogTemp,Display,TEXT("WATER_CHECK demon=%d initial=%.1f direct=%.1f"),Demon,Before,Loss);
+    SmokePass &= Before>0 && FMath::IsNearlyEqual(Loss,Demon?5.f:0.f);
+    if(IsValid(Source))Source->Destroy();
+    if(Demon){SmokeDamageTarget=Target;SmokeInitialHealth=ReadHealth(Target);}
+   }
+   SmokeStage=1;
+   SmokeElapsed=0;
+  }
+  else if(SmokeStage==1 && SmokeElapsed>.35f)
+  {
+   const float Remaining=SmokeDamageTarget.IsValid()?ReadHealth(SmokeDamageTarget.Get()):-1.f;
+   SmokePass &= Remaining>0 && Remaining<SmokeInitialHealth;
+   UE_LOG(LogTemp,Display,TEXT("WATER_CHECK subsequent=%.1f result=%s"),Remaining,SmokePass?TEXT("PASS"):TEXT("FAIL"));
+   SmokeStage=2;
+   if(auto* PC=UGameplayStatics::GetPlayerController(this,0))PC->ConsoleCommand(TEXT("quit"));
+  }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("ElementalFXReview")))
+ {
+  auto* PC=UGameplayStatics::GetPlayerController(this,0);
+  auto* Pawn=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+  if(PC && Pawn){
+   SmokeElapsed+=Dt;
+   auto Press=[PC](bool Down){
+    PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::LeftMouseButton,
+      Down?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
+   };
+   auto Capture=[this](const TCHAR* File){
+    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File,true,false);
+    int Live=0;
+    for(auto P:Puddles)if(P.IsValid())++Live;
+    UE_LOG(LogTemp,Display,TEXT("VFX_CHECK %s time=%.2f puddles=%d"),File,SmokeElapsed,Live);
+   };
+   switch(ReviewStep){
+    case 0:
+    {
+     int Count=0;
+     for(TActorIterator<AVisualPolishDirector> It(GetWorld());It;++It)++Count;
+     UE_LOG(LogTemp,Display,TEXT("VFX_CHECK map=%s directors=%d effectsOnly=%d assets=%d"),
+       *GetWorld()->GetMapName(),Count,bEffectsOnly,FlameFX && WaterFX && PuddleMaterial);
+     Pawn->SetCanBeDamaged(false);PC->SetControlRotation(FRotator(-15,72,0));++ReviewStep;break;
+    }
+    case 1: if(SmokeElapsed>1){Press(true);++ReviewStep;}break;
+    case 2: if(SmokeElapsed>1.8f){Capture(TEXT("FXFire.png"));++ReviewStep;}break;
+    case 3: if(SmokeElapsed>2.1f){Press(false);PC->SetControlRotation(FRotator(-32,98,0));Pawn->ElementalWeapons->SelectWater();++ReviewStep;}break;
+    case 4: if(SmokeElapsed>3){Press(true);++ReviewStep;}break;
+    case 5: if(SmokeElapsed>3.8f){Capture(TEXT("FXSpray.png"));++ReviewStep;}break;
+    case 6: if(SmokeElapsed>4.2f){Press(false);++ReviewStep;}break;
+    case 7: if(SmokeElapsed>5){Capture(TEXT("FXPool.png"));++ReviewStep;}break;
+    case 8: if(SmokeElapsed>9.7f){Capture(TEXT("FXDry.png"));++ReviewStep;}break;
+    case 9: if(SmokeElapsed>10)PC->ConsoleCommand(TEXT("quit"));break;
+   }
+  }
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("ViewReview")))ReviewViewModels();
+ if(FParse::Param(FCommandLine::Get(),TEXT("EncounterReview")))ReviewEncounters();
+ if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
+#endif
+ if(!bEffectsOnly)
+ {
+  if(auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
+   if(Hero->GetActorLocation().Z < -950.f)Hero->ReturnToHub();
+  UpdateAtmosphere();
+  TickSigils();
+ }
 #if !UE_BUILD_SHIPPING
  if(FParse::Param(FCommandLine::Get(),TEXT("VisualPolishSmokeTest")))RunSmokeTest(Dt);
 #endif
@@ -181,6 +307,7 @@ void AVisualPolishDirector::Tick(float Dt)
   if(!M)M=P->Decal->CreateDynamicMaterialInstance();
   if(M)M->SetScalarParameterValue(TEXT("PuddleFade"),FMath::Clamp(P->GetLifeSpan(),0.f,1.f));
  }
+ if(bEffectsOnly)return;
  ScanRemaining-=Dt;
  if(ScanRemaining>0) return; ScanRemaining=.25f;
  for(TActorIterator<AActor> It(GetWorld());It;++It)
@@ -197,10 +324,14 @@ void AVisualPolishDirector::Tick(float Dt)
  for(TActorIterator<ACharacter> It(GetWorld());It;++It)
  {
   ACharacter* C=*It;
-  if(C->FindComponentByClass<UEnemyVisualComponent>()) continue;
+  if(C->FindComponentByClass<UEnemyVisualComponent>()){
+   if(C->GetActorLocation().Z < -950.f)C->Destroy();
+   continue;
+  }
   FString Name=C->GetClass()->GetPathName();
   const bool Angel=Name.Contains(TEXT("EnemyAngel")),Demon=Name.Contains(TEXT("EnemyDemon"));
   if(!Angel && !Demon)continue;
+  if(Demon)SpawnSigil(C);
   UEnemyVisualComponent* Visual=NewObject<UEnemyVisualComponent>(C);
   const bool Special=C->ActorHasTag(TEXT("FlyingAngel")) || C->ActorHasTag(TEXT("FastDemon"));
   // Named child Blueprints and explicit tags take priority. Existing untyped spawns alternate cosmetic presets.
@@ -216,21 +347,28 @@ void AVisualPolishDirector::WeaponImpact(FVector Point,FVector Normal,bool Water
 {
  if(GetWorld()->GetTimeSeconds()-LastImpact<.1f)return;
  LastImpact=GetWorld()->GetTimeSeconds();
- Burst(GetWorld(),Water ? WaterFX:DemonHitFX,Point,Normal);
+ Burst(GetWorld(),Water ? WaterFX:DemonHitFX,Point+Normal*2.f,Normal);
  if(Water && Normal.Z>.45f) WaterImpact(Point,Normal);
 }
 void AVisualPolishDirector::WaterImpact(FVector Point,FVector Normal)
 {
  const float Time=GetWorld()->GetTimeSeconds();
- if(!PuddleMaterial || Normal.Z<.45f || Time-LastWater<.24f)return;
- LastWater=Time;
+ if(!PuddleMaterial || Normal.Z<.55f)return;
  Puddles.RemoveAll([](auto P){return !P.IsValid();});
- for(auto P:Puddles) if(P.IsValid() && FVector::DistSquared(P->GetActorLocation(),Point)<FMath::Square(45.f))return;
- if(Puddles.Num()>=20){if(Puddles[0].IsValid())Puddles[0]->Destroy();Puddles.RemoveAt(0);}
+ // Re-wet the same patch without layering decals or cutting short their lifetime.
+ for(auto P:Puddles) if(P.IsValid() && FVector::DistSquared(P->GetActorLocation(),Point)<FMath::Square(50.f))
+ {
+  P->SetLifeSpan(5.f);
+  return;
+ }
+ if(Time-LastWater<.25f)return;
+ LastWater=Time;
  if(AVisualPuddle* P=GetWorld()->SpawnActor<AVisualPuddle>(Point+Normal*1.5f,(-Normal).Rotation()))
  {
   P->Decal->SetDecalMaterial(PuddleMaterial);
-  P->Decal->SetFadeOut(4.f,1.f,false);
+  P->Decal->SetSortOrder(5);
+  // PuddleFade tracks the remaining lifespan, including renewed impacts.
+  P->Decal->SetFadeScreenSize(0.001f);
   Puddles.Add(P);
  }
 }
@@ -395,7 +533,36 @@ void AVisualPolishDirector::RunSmokeTest(float Dt)
 #endif
 }
 
-
-
-
-
+#if WITH_EDITOR
+void AVisualPolishDirector::ReviewViewModels()
+{
+    auto* Player=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+    auto* PC=UGameplayStatics::GetPlayerController(this,0);
+    if(!PC || !Player || !Player->ElementalWeapons->IsReady())return;
+    auto* Gear=Player->ElementalWeapons.Get();
+    const int Step=ReviewStep++;
+    const int Frame=Step%42;
+    if(Step==0)
+    {
+        Player->SetCanBeDamaged(false);
+        PC->SetControlRotation(FRotator(-4,75,0));
+    }
+    if(Frame==0)
+    {
+        if(Step==0)Gear->SelectFlame();else Gear->SelectWater();
+    }
+    if(Frame==15 || Frame==31)
+        PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::RightMouseButton,
+            Frame==15?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
+    if(Frame==12 || Frame==25 || Frame==39)
+    {
+        const FElementalArmTargets Targets=Gear->GetArmTargets();
+        auto* Arms=Player->GetFirstPersonMesh();
+        double R=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_r")),Arms->GetComponentTransform().TransformPosition(Targets.RightHand));
+        double L=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_l")),Arms->GetComponentTransform().TransformPosition(Targets.LeftHand));
+        UE_LOG(LogTemp,Display,TEXT("VIEW %d %s alpha=%.3f hands=%.1f/%.1f"),Step,*Gear->WeaponMesh->GetStaticMesh()->GetName(),Gear->Frame.AimAlpha,R,L);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("View%d.png"),Step),true,false);
+    }
+    if(Step==83)PC->ConsoleCommand(TEXT("quit"));
+}
+#endif

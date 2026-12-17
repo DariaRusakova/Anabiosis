@@ -22,19 +22,17 @@ assert unreal.ElementalWeaponEditorLibrary.is_blueprint_compiled(bp)
 cls=unreal.BlueprintEditorLibrary.generated_class(bp)
 cdo=unreal.get_default_object(cls)
 cdo.set_editor_property('weapon_loadout',loadout)
-cdo.set_editor_property('require_visual_director',True)
 new_names={o.get_name() for o in L.subobjects(bp) if o.get_class().get_name()=='SCS_Node'}
 assert old_names==new_names,('Gameplay component nodes changed',old_names,new_names)
-assert cdo.get_editor_property('require_visual_director')
 assert len(cdo.get_editor_property('weapon_loadout'))==2
 assert A.save_loaded_asset(bp,False)
 levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-assert levels.load_level('/Game/VisualPolish/L_VisualPolish')
+assert levels.load_level('/Game/Maps/L_VisualPolish')
 world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 gm=unreal.load_class(None,'/Game/FirstPerson/Blueprints/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C')
 assert unreal.get_default_object(gm).get_editor_property('default_pawn_class')==cls
 world.get_world_settings().set_editor_property('default_game_mode',gm)
 assert levels.save_current_level()
-report={'success':True,'player':cls.get_path_name(),'component_nodes_preserved':sorted(old_names),'game_mode':gm.get_path_name(),'loadout':[d.get_path_name() for d in loadout],'combat':'Existing Blueprint input handlers and firing loop retained; native visuals require map director'}
+report={'success':True,'player':cls.get_path_name(),'component_nodes_preserved':sorted(old_names),'game_mode':gm.get_path_name(),'loadout':[d.get_path_name() for d in loadout],'combat':'Existing Blueprint input handlers and firing loop retained; hand IK initializes independently of the map VFX director'}
 (P/'Saved/VisualPolish/gameplay-setup.json').write_text(json.dumps(report,indent=2),encoding='utf8')
 unreal.log('VP_GAMEPLAY_SETUP PASS')

@@ -20,7 +20,7 @@ public class Anabiosis : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
-			"Slate"
+			"Slate", "SlateCore", "MoviePlayer"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

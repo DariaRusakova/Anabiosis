@@ -134,8 +134,8 @@ def main():
  for name,bp,tint in [('Demon','BP_EnemyDemon',(1,1,1,1)),('FastDemon','BP_EnemyDemon',(.38,.035,.02,1)),('Angel','BP_EnemyAngel',(1,1,1,1)),('FlyingAngel','BP_EnemyAngel',(.65,.82,1,1))]:
   c=unreal.get_default_object(unreal.BlueprintEditorLibrary.generated_class(unreal.load_asset('/Game/Enemy/'+bp)))
   presets[name]=[tint_material(mat,f'{name}_{i}',tint) for i,mat in enumerate(c.mesh.get_materials()) if mat]
- source='/Game/LevelDesign/ThreeIslands/Build_001/L_ThreeIslands_001'
- target=ROOT+'/L_VisualPolish'
+ source='/Game/Maps/L_ThreeIslands_001'
+ target='/Game/Maps/L_VisualPolish'
  if not A.does_asset_exist(target):A.duplicate_asset(source,target)
  levels=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
  if not levels.load_level(target):raise RuntimeError('Map load failed')

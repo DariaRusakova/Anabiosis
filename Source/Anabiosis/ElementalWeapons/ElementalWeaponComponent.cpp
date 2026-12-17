@@ -31,6 +31,11 @@
 
 namespace
 {
+bool IsMenuWorld(const UWorld* World)
+{
+ // PIE prefixes the map name. The UI-only level must retain its widget input.
+ return World && World->GetMapName().EndsWith(TEXT("L_Main_menu"));
+}
 void ForwardGameplayInput(AActor* Actor,FName Action,EInputEvent Event,FKey Key)
 {
  if(!Actor)return;
@@ -78,7 +83,7 @@ bool UElementalWeaponComponent::IsReady() const
 {
     const AElementalFirstPersonCharacter* Owner = Cast<AElementalFirstPersonCharacter>(GetOwner());
     if(!GetWorld() || !Owner) return false;
-    if(Owner->bRequireVisualDirector && !TActorIterator<AVisualPolishDirector>(GetWorld())) return false;
+    if(IsMenuWorld(GetWorld())) return false;
     return Owner && Owner->WeaponLoadout.Num() == 2 && Owner->WeaponLoadout[0] && Owner->WeaponLoadout[1]
         && Owner->WeaponLoadout[0]->Mesh && Owner->WeaponLoadout[1]->Mesh;
 }
@@ -92,7 +97,7 @@ void UElementalWeaponComponent::BeginPlay()
 {
     Super::BeginPlay();
     Character = Cast<AElementalFirstPersonCharacter>(GetOwner());
-    if(Character && Character->bRequireVisualDirector && !TActorIterator<AVisualPolishDirector>(GetWorld()))
+    if(IsMenuWorld(GetWorld()))
     {
         SetComponentTickEnabled(false);
         return;
@@ -102,6 +107,7 @@ void UElementalWeaponComponent::BeginPlay()
         UE_LOG(LogTemp, Warning, TEXT("Elemental weapons: assign both generated weapon definitions to WeaponLoadout."));
         return;
     }
+    VisualDirector=AVisualPolishDirector::ForEffects(GetWorld());
     HipFOV = Character->GetFirstPersonCameraComponent()->FieldOfView;
     WeaponRoot = NewObject<USceneComponent>(Character, TEXT("ElementalWeaponRoot"));
     Character->AddInstanceComponent(WeaponRoot);
@@ -246,7 +252,7 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     Frame = Motion.Update(Input);
     if (Frame.WeaponChanged) ApplyWeapon();
     // Restore gameplay after the source Blueprint BeginPlay/UI setup completes.
-    if (!bGameplaySelectionReady && Character->bRequireVisualDirector)
+    if (!bGameplaySelectionReady)
         if (APlayerController* PC = Cast<APlayerController>(Character->GetController()))
         {
             PC->SetInputMode(FInputModeGameOnly());
@@ -258,12 +264,17 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
       if(Montage->GetFName()==TEXT("MF_Pistol_Idle_ADS_Montage"))Anim->Montage_Stop(0,Montage);
     const UElementalWeaponDefinition* Def = Definition();
     if (!Def) return;
-    const float Aim = static_cast<float>(Frame.AimAlpha);
+    // Draw along a shallow arc. The view model settles to the right of the reticle.
+    const float Blend=static_cast<float>(Frame.AimAlpha);
+    const float Aim=FMath::SmoothStep(0.f,1.f,Blend);
+    const float Arc=4.f*Aim*(1.f-Aim);
     FVector Position = FMath::Lerp(Def->HipLocation, Def->AimLocation, Aim);
+    Position+=FVector(.8f*Arc,1.1f*Arc,-1.35f*Arc);
     Position += FVector(-Frame.RecoilBack * Def->RecoilScale, Frame.WalkSide, Frame.WalkUp - Frame.SwitchDrop * 32);
     const FQuat BaseRotation = FQuat::Slerp(Def->HipRotation.Quaternion(), Def->AimRotation.Quaternion(), Aim);
-    const FRotator MotionRotation(Frame.RecoilPitch * Def->RecoilScale + Frame.SwayPitch * Def->SwayScale,
-                                 Frame.SwayYaw * Def->SwayScale, Frame.Roll);
+    const float AimStability=1.f-.65f*Aim;
+    const FRotator MotionRotation(Frame.RecoilPitch * Def->RecoilScale * AimStability + Frame.SwayPitch * Def->SwayScale,
+                                 Frame.SwayYaw * Def->SwayScale, Frame.Roll-4.f*Arc-2.f*Aim);
     WeaponRoot->SetRelativeLocationAndRotation(Position, (BaseRotation * MotionRotation.Quaternion()).GetNormalized());
     const float FOV = FMath::Lerp(HipFOV, Def->AimFOV, Aim);
     Character->GetFirstPersonCameraComponent()->SetFieldOfView(FOV);
@@ -285,7 +296,7 @@ void UElementalWeaponComponent::UpdateStream()
 {
     const UElementalWeaponDefinition* Def=Definition();
     if(!VisualDirector.IsValid())
-        for(TActorIterator<AVisualPolishDirector> It(GetWorld());It;++It){VisualDirector=*It;break;}
+        VisualDirector=AVisualPolishDirector::ForEffects(GetWorld());
     AVisualPolishDirector* Director=VisualDirector.Get();
     const bool Active=Frame.Attacking && bTrigger && Def;
     StreamMesh->SetVisibility(Active && Def->StreamMaterial);
@@ -381,9 +392,10 @@ void UElementalWeaponComponent::UpdateStream()
     }
     if(Impact && Director)
     {
-        Director->WeaponImpact(End,Hit.ImpactNormal,!Flame);
         if(UEnemyVisualComponent* Visual=Hit.GetActor() ? Hit.GetActor()->FindComponentByClass<UEnemyVisualComponent>():nullptr)
             Visual->PlayHit(End);
+        else
+            Director->WeaponImpact(End,Hit.ImpactNormal,!Flame);
     }
 }
 FElementalArmTargets UElementalWeaponComponent::GetArmTargets() const

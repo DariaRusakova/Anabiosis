@@ -36,6 +36,8 @@ public:
     void BindInputs(UInputComponent* Input);
     void ReleaseInput();
     bool IsReady() const;
+    int32 EquippedSlot() const { return Frame.WeaponIndex; }
+    void CancelForMenu() { StopFire(); StopAim(); }
     FElementalArmTargets GetArmTargets() const;
 protected:
     virtual void BeginPlay() override;
