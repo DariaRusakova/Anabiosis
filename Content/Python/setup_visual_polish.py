@@ -175,11 +175,11 @@ def main():
    lc=lamp.get_component_by_class(unreal.PointLightComponent);lc.set_mobility(unreal.ComponentMobility.MOVABLE);lc.set_editor_property('intensity',650.);lc.set_editor_property('attenuation_radius',450.);lc.set_editor_property('cast_shadows',False);lc.set_light_color(unreal.LinearColor(*color,1))
   for j,x in enumerate([-220,220]):
    fx=spawn(unreal.NiagaraActor,f'{theme}_Steam{j}',(ox+x,550,100));fx.get_component_by_class(unreal.NiagaraComponent).set_asset(steamfx)
-  # Emissive portal ornaments around a non-blocking central landmark.
+  if theme!='Base':continue
   for j in range(12):
    angle=j*math.tau/12
    orb=spawn(unreal.StaticMeshActor,f'{theme}_PortalRune{j}',(ox+math.cos(angle)*155,1200,340+math.sin(angle)*155))
-   comp=orb.static_mesh_component;comp.set_static_mesh(unreal.load_asset('/Engine/BasicShapes/Sphere'));comp.set_material(0,angel if theme=='Angel' else demon if theme=='Demon' else flame);comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+   comp=orb.static_mesh_component;comp.set_static_mesh(unreal.load_asset('/Engine/BasicShapes/Sphere'));comp.set_material(0,angel if theme=='Angel' else demon if theme=='Demon' else flame);comp.set_collision_profile_name('BlockAll')
    orb.set_actor_scale3d(unreal.Vector(.14,.14,.14))
  # Four editable named presets, inheriting existing AI and faction code.
  for name,parent,style in [('BP_EnemyDemonNormal','BP_EnemyDemon','Demon'),('BP_EnemyDemonFast','BP_EnemyDemon','FastDemon'),('BP_EnemyAngelNormal','BP_EnemyAngel','Angel'),('BP_EnemyAngelFlying','BP_EnemyAngel','FlyingAngel')]:
@@ -199,6 +199,3 @@ def main():
  REPORT.update(success=True,map=target,lighting='Lumen dynamic; not baked',source_map=source)
  (P/'Saved/VisualPolish/setup.json').write_text(json.dumps(REPORT,indent=2),encoding='utf8')
 main()
-
-
-

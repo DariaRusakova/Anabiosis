@@ -32,10 +32,9 @@ actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_ac
 check('one director',sum(isinstance(a,unreal.VisualPolishDirector) for a in actors)==1)
 check('torches',sum('TorchStand' in a.get_actor_label() for a in actors)==12)
 check('steam',sum('_Steam' in a.get_actor_label() for a in actors)==6)
-check('portal accents',sum('_PortalRune' in a.get_actor_label() for a in actors)==36)
+check('portal accents',sum('_PortalRune' in a.get_actor_label() for a in actors)==12)
 check('baked GI volume',any(a.get_actor_label()=='VP_BakedLighting' for a in actors))
 check('three Lightmass importance volumes',sum(a.get_actor_label().startswith('VP_Importance_') for a in actors)==3)
 P=Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
 (P/'Saved/VisualPolish/asset-checks.json').write_text(json.dumps({'passed':True,'checks':checks},indent=2),encoding='utf8')
 unreal.log('VP_ASSET_CHECKS PASS '+str(len(checks)))
-

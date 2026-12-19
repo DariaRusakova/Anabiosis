@@ -26,10 +26,10 @@ kit_for={'SM_cube':'Course','SM_slab':'Block','SM_column':'Flute','SM_dwarf':'Ob
 
 # Keep flat walkways on continuous box collision. Non-planar scenery uses
 # the visible triangles on the original static actor so navigation still sees it.
-solid={'Flute','Spire','Obelisk','Vault','Cinder','Scree','Crag','Reef','SpireRock'}
+solid={'Escarpment','Glass','Keel','Ruin','Flute','Spire','Obelisk','Vault','Cinder','Scree','Crag','Reef','SpireRock'}
 def prepare_collision():
     editor=u.get_editor_subsystem(u.EditorAssetSubsystem)
-    for kind in sorted(solid):
+    for kind in sorted(solid | {'Oracle','QuillWing','Codex','Ring'}):
         model=asset('SM_'+kind)
         body=model.get_editor_property('body_setup')
         assert body and body.get_outer()==model,kind
@@ -57,8 +57,16 @@ def install(path):
     groups=defaultdict(list)
     originals=[]
     for a in all_actors:
-        if not isinstance(a,u.StaticMeshActor):continue
         label=a.get_actor_label()
+        if any(label.startswith(('VP_'+side+'_PortalRune','Ruins_'+side+'_Veil',
+                'Ruins_'+side+'_Glow','Ruins_'+side+'_Sparks','Ruins_'+side+'_Foot'))
+                for side in ('Angel','Demon')):
+            assert actors.destroy_actor(a)
+            continue
+        if not isinstance(a,u.StaticMeshActor):continue
+        if '_PortalRune' in label:
+            a.set_actor_enable_collision(True)
+            a.static_mesh_component.set_collision_profile_name('BlockAll')
         folder=str(a.get_folder_path())
         if not folder.startswith(('ThreeIslands/','VisualPolish/Ruins/')):continue
         c=a.static_mesh_component
@@ -97,11 +105,13 @@ def install(path):
         factor=V(*(d/s for d,s in zip(vector(ext),vector(new_size))))
         origin=center-rotate(rotation,pivot*factor)
         tr=u.Transform(location=origin,rotation=rotation,scale=factor)
-        if label in layout and not layout[label]['collision'] and layout[label]['role']!='paving':
-            c.modify()
-            c.set_editor_property('use_default_collision',False)
-            c.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
-        elif kind=='Tread':
+        # Each physical piece owns one collider, shared with the visible instance.
+        a.modify()
+        c.modify()
+        a.set_actor_enable_collision(True)
+        c.set_editor_property('use_default_collision',False)
+        c.set_collision_profile_name('BlockAll')
+        if kind=='Tread':
             # Align the top of a continuous ramp to the centre of every visible tread.
             # A capsule can snag on the bevel of the first step even below MaxStepHeight.
             a.modify()
@@ -159,6 +169,7 @@ def install(path):
     giver=next(a for a in all_actors if a.get_class().get_name()=='BP_QuestAngel_C')
     original=giver.get_component_by_class(u.SkeletalMeshComponent)
     original.modify()
+    original.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
     original.set_visibility(False,False)
     original.set_hidden_in_game(True,False)
     guide=existing.get('Meridian_Advisor') or actors.spawn_actor_from_class(u.IslandAdvisor,giver.get_actor_location(),giver.get_actor_rotation())
@@ -166,7 +177,9 @@ def install(path):
     guide.set_folder_path('Meridian/Atrium')
     for key,mesh in [('robes','Oracle'),('left_wing','QuillWing'),('right_wing','QuillWing'),('codex','Codex'),('nimbus','Ring')]:
         comp=guide.get_editor_property(key)
+        comp.modify()
         comp.set_static_mesh(asset('SM_'+mesh))
+        comp.set_collision_profile_name('BlockAllDynamic')
     rule=u.AttachmentRule.KEEP_WORLD
     guide.attach_to_actor(giver,'',rule,rule,rule,False)
     u.log('MERIDIAN placed '+str(len(originals))+' pieces in '+str(len(groups))+' batches on '+path)

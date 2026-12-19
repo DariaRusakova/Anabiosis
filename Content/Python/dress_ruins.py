@@ -14,6 +14,7 @@ mats={k:load('MI_Masonry_'+k) for k in ('Base','Angel','Demon')}
 plane=load('/Engine/BasicShapes/Plane')
 slab=load('SM_Bake_SM_slab')
 def part(name,mesh,mat,pos,dimensions,rot=R(),far=11500):
+    if theme!='Base' and name.startswith(('Foot','Sparks','Veil')):return
     label='Ruins_'+theme+'_'+name
     a=actors.get(label) or E.spawn_actor_from_class(u.StaticMeshActor,V(*pos))
     a.set_actor_label(label)
@@ -98,7 +99,7 @@ for theme,x,y,z,radius,light in [('Base',0,1200,235,213,(1,.35,.08)),('Angel',-8
     dust=load('MI_DriftingAsh_'+theme)
     width=radius*2.38
     part('Veil',plane,door,(x,y-23,z),(width,width,.01),R(roll=90))
-    for j in range(12):
+    for j in range(12 if theme=='Base' else 0):
         # Reuse the original twelve anchors as keystones.
         a=actors['VP_'+theme+'_PortalRune'+str(j)]
         ang=math.tau*j/12
@@ -139,6 +140,7 @@ for theme,x,y,z,radius,light in [('Base',0,1200,235,213,(1,.35,.08)),('Angel',-8
                 part(f'Shard{s}_{side}_{j}',load('SM_Bake_SM_crystal'),load('/Game/LevelDesign/ThreeIslands/Build_001/Materials/M_crystal_source'),
                      (x+s*3210*math.cos(a),side*3210*math.sin(a),-140-h*.5),
                      (330,380,h),R(pitch=180+s*14,yaw=j*72,roll=side*11),15200)
+    if theme!='Base':continue
     label='Ruins_'+theme+'_Glow'
     a=actors.get(label) or E.spawn_actor_from_class(u.PointLight,V(x,y-95,z))
     a.set_actor_label(label)
@@ -154,18 +156,13 @@ def collision_pass():
         if not isinstance(obj,u.StaticMeshActor):continue
         label=obj.get_actor_label()
         comp=obj.static_mesh_component
-        if label.startswith('Ruins_') or '_PortalRune' in label:
+        if label.startswith('Ruins_') or '_PortalRune' in label or '_Paving_' in label:
             obj.modify()
             comp.modify()
+            solid=not any(token in label for token in ('_Air','_Sparks','_Veil'))
             comp.set_editor_property('use_default_collision',False)
-            comp.set_collision_profile_name('NoCollision')
-            obj.set_actor_enable_collision(False)
-        elif '_Paving_' in label:
-            # The continuous island foundation carries pawns. Keep surface traces for decals.
-            comp.modify()
-            comp.set_editor_property('use_default_collision',False)
-            comp.set_collision_response_to_channel(u.CollisionChannel.ECC_PAWN,u.CollisionResponseType.ECR_IGNORE)
+            comp.set_collision_profile_name('BlockAll' if solid else 'NoCollision')
+            obj.set_actor_enable_collision(solid)
 collision_pass()
 assert L.save_current_level()
 u.log('RUINS saved level')
-
