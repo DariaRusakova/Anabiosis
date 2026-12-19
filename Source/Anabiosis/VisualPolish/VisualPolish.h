@@ -111,6 +111,17 @@ protected:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  virtual void Tick(float Dt) override;
 private:
+ struct FGroundPatch
+ {
+  FVector Center;
+  TArray<TWeakObjectPtr<AActor>> Sources;
+  TWeakObjectPtr<UNiagaraComponent> Flame;
+  TWeakObjectPtr<class UPointLightComponent> Glow;
+ };
+ TArray<FGroundPatch> Burning;
+ UPROPERTY() TObjectPtr<UNiagaraSystem> GroundFireFX;
+ void RegisterGroundFire(AActor* Source);
+ void UpdateGroundFire();
  bool bEffectsOnly=false;
  void SetupAtmosphere();
  void UpdateAtmosphere();

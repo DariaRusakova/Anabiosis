@@ -127,6 +127,8 @@ AVisualPolishDirector::AVisualPolishDirector()
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Splash(TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Sparks(TEXT("/Game/VisualPolish/NS_DemonHit.NS_DemonHit"));
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Pool(TEXT("/Game/VisualPolish/M_WaterPuddle.M_WaterPuddle"));
+ static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Ground(TEXT("/Game/VisualPolish/NS_GroundFire.NS_GroundFire"));
+ GroundFireFX=Ground.Object;
  FlameFX=Fire.Object; WaterFX=Splash.Object; DemonHitFX=Sparks.Object; PuddleMaterial=Pool.Object;
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
@@ -161,6 +163,13 @@ void AVisualPolishDirector::BeginPlay()
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
   const FString Path=Actor->GetClass()->GetPathName();
+  if(Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorFire")))
+  {
+   TWeakObjectPtr<AActor> Source=Actor;
+   GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this,Source]()
+   {RegisterGroundFire(Source.Get());}));
+   return;
+  }
   if(bEffectsOnly)
   {
    // Hide legacy visuals only. Leave the map's gameplay, movement and collision intact.
@@ -332,7 +341,43 @@ static void WalkIslandRoutes(UWorld* World, ACharacter* Player,float& Time,int32
 void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
+ UpdateGroundFire();
 #if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("GroundFireReview")))
+ {
+  auto* PC=UGameplayStatics::GetPlayerController(this,0);
+  if(!PC || !PC->GetPawn())return;
+  SmokeElapsed+=Dt;
+  if(ReviewStep==0)
+  {
+   PC->GetPawn()->SetCanBeDamaged(false);
+   PC->SetControlRotation(FRotator(-24,78,0));
+   ++ReviewStep;
+  }
+  if(ReviewStep==1 && SmokeElapsed>1)
+  {
+   PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::LeftMouseButton,IE_Pressed,FPlatformTime::Cycles64()));
+   ++ReviewStep;
+  }
+  if(ReviewStep==2 && SmokeElapsed>2.2)
+  {
+   PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::LeftMouseButton,IE_Released,FPlatformTime::Cycles64()));
+   ++ReviewStep;
+  }
+  if(ReviewStep==3 && SmokeElapsed>3.1)
+  {
+   FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("FireBed.png"),true,false);
+   ++ReviewStep;
+  }
+  if(ReviewStep==4 && SmokeElapsed>4.3)
+  {
+   FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("FireLate.png"),true,false);
+   UE_LOG(LogTemp,Display,TEXT("BURN patches %d"),Burning.Num());
+   ++ReviewStep;
+  }
+  if(SmokeElapsed>5)PC->ConsoleCommand(TEXT("quit"));
+  return;
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandCollisionCheck")))
  {
   SetActorTickInterval(0.f);
