@@ -383,7 +383,11 @@ void AVisualPolishDirector::Tick(float Dt)
    UE_LOG(LogTemp,Display,TEXT("BURN patches %d"),Burning.Num());
    ++ReviewStep;
   }
-  if(SmokeElapsed>5)PC->ConsoleCommand(TEXT("quit"));
+  if(SmokeElapsed>6)
+  {
+   UE_LOG(LogTemp,Display,TEXT("BURN expired patches=%d"),Burning.Num());
+   PC->ConsoleCommand(TEXT("quit"));
+  }
   return;
  }
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandCollisionCheck")))

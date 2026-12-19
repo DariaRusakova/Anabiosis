@@ -10,13 +10,40 @@
 #include "NiagaraSystem.h"
 #include "Engine/World.h"
 
+void UElementalWeaponComponent::LimitFlameTravel(float Dt)
+{
+ // Run before projectile physics. Clamp the final sweep even on a long frame.
+ if(Dt<=0)return;
+ for(int32 I=FlameShots.Num()-1;I>=0;--I)
+ {
+  const auto& Shot=FlameShots[I];
+  auto* Move=Shot.Movement.Get();
+  if(!Move || !Move->UpdatedComponent || !Move->IsActive())
+  {
+   FlameShots.RemoveAtSwap(I);
+   continue;
+  }
+  const double Left=Shot.Range-FVector::Distance(Shot.Origin,Move->UpdatedComponent->GetComponentLocation());
+  if(Left<=.1)
+  {
+#if WITH_EDITOR
+   if(FParse::Param(FCommandLine::Get(),TEXT("ShotReview")))
+    UE_LOG(LogTemp,Display,TEXT("JET expired travel=%.2f cm"),Shot.Range-Left);
+#endif
+   Move->GetOwner()->Destroy();
+   FlameShots.RemoveAtSwap(I);
+  }
+  else Move->Velocity=Move->Velocity.GetClampedToMaxSize(Left/Dt);
+ }
+}
+
 void UElementalWeaponComponent::LaunchParticle(AActor* Shot, USphereComponent* Sphere,
  UProjectileMovementComponent* Movement,bool Water,FVector Axis)
 {
  const float Speed=Movement->InitialSpeed>0 ? Movement->InitialSpeed : Movement->Velocity.Size();
  if(Speed<1 || Axis.IsNearlyZero())return;
  // Replace the old rectangular spread, rather than adding a second random rotation.
- const FVector Direction=FMath::VRandCone(Axis,FMath::DegreesToRadians(Water?.75f:35.f));
+ const FVector Direction=FMath::VRandCone(Axis,FMath::DegreesToRadians(Water?.75f:50.f));
  Movement->Velocity=Direction*Speed;
  Movement->UpdateComponentVelocity();
  Sphere->OnComponentHit.AddUniqueDynamic(this,&UElementalWeaponComponent::ParticleHit);
@@ -25,6 +52,13 @@ void UElementalWeaponComponent::LaunchParticle(AActor* Shot, USphereComponent* S
   Shot->Tags.AddUnique(TEXT("WaterStreamParticle"));
   Drops.Add({Sphere,Movement,Sphere->GetComponentLocation(),FMath::FRandRange(0.f,6.283f),Sphere->GetComponentLocation(),Direction});
   Shot->OnDestroyed.AddUniqueDynamic(this,&UElementalWeaponComponent::WaterParticleEnded);
+ }
+ else
+ {
+  const float Range=Character->WeaponLoadout[0]->StreamRange;
+  Movement->AddTickPrerequisiteComponent(this);
+  FlameShots.Add({Movement,Sphere->GetComponentLocation(),Range});
+  Shot->SetLifeSpan(Range/Speed+.1f);
  }
 #if WITH_EDITOR
  if(FParse::Param(FCommandLine::Get(),TEXT("ShotReview")))

@@ -61,7 +61,10 @@ void AVisualPolishDirector::UpdateGroundFire()
 
 void AVisualPolishDirector::RegisterGroundFire(AActor* Source)
 {
- if(!GroundFireFX || !IsValid(Source))return;
+ if(!IsValid(Source))return;
+ // Retire the damage volume too, even on maps without the Niagara asset.
+ Source->SetLifeSpan(2.5f);
+ if(!GroundFireFX)return;
  FVector Point=Source->GetActorLocation();
  TInlineComponentArray<UDecalComponent*> Decals(Source);
  for(auto* Decal:Decals)

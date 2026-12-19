@@ -140,14 +140,14 @@ def particles(fire):
     for obj in L.subobjects(system):
         kind=obj.get_class().get_name()
         if kind=='NiagaraStatelessEmitter':
-            field(obj,'SpawnInfos','((Type=Rate,Rate=(Min=230,Max=230,ChannelConstantsAndRanges=(230))))' if fire else '((Amount=(Min=32,Max=32)))')
+            field(obj,'SpawnInfos','((Type=Rate,Rate=(Min=105,Max=105,ChannelConstantsAndRanges=(105))))' if fire else '((Amount=(Min=32,Max=32)))')
         elif kind.endswith('_InitializeParticle'):
             field(obj,'LifetimeDistribution',scalar(.36,.52) if fire else scalar(.18,.46))
             lo,hi=(23,51) if fire else (4,13)
             field(obj,'SpriteSizeDistribution',f'(Min=(X={lo},Y={lo}),Max=(X={hi},Y={hi}),Mode=UniformRange,ChannelConstantsAndRanges=({lo},{hi}))')
         elif kind.endswith('_AddVelocity'):
             field(obj,'ConeVelocityDistribution',scalar(950,1180) if fire else scalar(185,405))
-            field(obj,'ConeAngle','35' if fire else '63')
+            field(obj,'ConeAngle','50' if fire else '63')
         elif kind.endswith('_Drag') and not fire:
             field(obj,'bModuleEnabled','False')
         elif kind.endswith('_ShapeLocation') and fire:

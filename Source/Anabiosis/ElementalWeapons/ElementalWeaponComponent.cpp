@@ -226,6 +226,7 @@ void UElementalWeaponComponent::ApplyWeapon()
 void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
 {
     Super::TickComponent(Dt, TickType, TickFunction);
+    LimitFlameTravel(Dt);
     if (!WeaponRoot || !Character || !Character->IsLocallyControlled())
     {
         if (NiagaraStream) NiagaraStream->DeactivateImmediate();
@@ -349,7 +350,19 @@ void UElementalWeaponComponent::UpdateStream()
         GameplayMuzzle->SetWorldLocationAndRotation(Start,Direction.Rotation());
     }
     ShotAxis=Direction;
-    SetGameplayFiring(true);
+    if(Flame)
+    {
+        // Pulse the existing gun once per interval, keeping its 10 ms repeat loop off.
+        const double Now=GetWorld()->GetTimeSeconds();
+        if(Now>=NextFlameTime)
+        {
+            // The Blueprint emits a pair per pulse.
+            NextFlameTime=Now+.15;
+            SetGameplayFiring(true);
+            SetGameplayFiring(false);
+        }
+    }
+    else SetGameplayFiring(true);
     if(!Active || !Flame)
     {
         if(NiagaraStream)NiagaraStream->DeactivateImmediate();
@@ -382,7 +395,7 @@ void UElementalWeaponComponent::UpdateStream()
             ClipMaterial->SetScalarParameterValue(TEXT("ClipEnabled"),1);
         }
         NiagaraStream->SetWorldLocationAndRotation(Start,FRotationMatrix::MakeFromZ(Direction).ToQuat());
-        NiagaraStream->SetWorldScale3D(FVector(1,1,FMath::Max(.015f,Length/500.f)));
+        NiagaraStream->SetWorldScale3D(FVector(FMath::Max(.015f,Def->StreamRange/500.f)));
         if(!NiagaraStream->IsActive()) NiagaraStream->Activate(true);
     }
     else

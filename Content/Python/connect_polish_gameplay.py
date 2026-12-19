@@ -12,7 +12,7 @@ for name,old,gun in [('DA_Flamethrower','DA_flamethrower','BP_weponFireGun'),('D
  path='/Game/VisualPolish/'+name
  definition=A.load_asset(path) if A.does_asset_exist(path) else T.duplicate_asset(name,'/Game/VisualPolish',unreal.load_asset('/Game/Weapons/Elemental/Build_003/Definitions/'+old))
  gun_class=unreal.load_class(None,f'/Game/FirstPersonFire/{gun}.{gun}_C')
- definition.set_editor_property('stream_range',unreal.get_default_object(gun_class).get_editor_property('Long'))
+ definition.set_editor_property('stream_range',260.0 if name=='DA_Flamethrower' else unreal.get_default_object(gun_class).get_editor_property('Long'))
  if name=='DA_WaterGun':definition.set_editor_property('stream_material',unreal.load_asset('/Game/VisualPolish/M_Splash'))
  assert A.save_loaded_asset(definition,False)
  loadout.append(definition)

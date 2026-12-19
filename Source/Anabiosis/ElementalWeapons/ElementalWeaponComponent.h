@@ -90,6 +90,15 @@ private:
     TArray<FWaterDrop> Drops;
     UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> WaterInstances;
     float LastSpray=-1.f;
+    struct FFlameShot
+    {
+        TWeakObjectPtr<UProjectileMovementComponent> Movement;
+        FVector Origin;
+        float Range;
+    };
+    TArray<FFlameShot> FlameShots;
+    double NextFlameTime = 0;
+    void LimitFlameTravel(float Dt);
     FVector ShotAxis=FVector::ZeroVector;
     void LaunchParticle(AActor* Shot,USphereComponent* Sphere,UProjectileMovementComponent* Movement,bool Water,FVector Axis);
     void UpdateWaterParticles();
