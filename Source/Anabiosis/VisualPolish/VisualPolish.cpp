@@ -21,6 +21,8 @@
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #include "EngineUtils.h"
+#include "IslandArt.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "UObject/UnrealType.h"
 #include "UObject/Stack.h"
 #include "Engine/BlueprintGeneratedClass.h"
@@ -203,10 +205,145 @@ void AVisualPolishDirector::ConfigureProjectile(AActor* Actor)
  TArray<UPrimitiveComponent*> Primitives;Actor->GetComponents(Primitives);
  for(UPrimitiveComponent* Primitive:Primitives)if(Primitive!=Sphere)Primitive->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
+#if WITH_EDITOR
+// Run with -game -IslandCollisionCheck. Sample the actual pawn channel in a game world.
+static void CheckIslandCollision(UWorld* World, ACharacter* Player)
+{
+ const auto* Capsule=Player->GetCapsuleComponent();
+ const float HH=Capsule->GetScaledCapsuleHalfHeight();
+ const float Radius=Capsule->GetScaledCapsuleRadius();
+ const auto Shape=FCollisionShape::MakeCapsule(Radius,HH);
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(IslandCollision),false,Player);
+ for(TActorIterator<APawn> It(World);It;++It) Params.AddIgnoredActor(*It);
+ int32 Samples=0,Failures=0;
+ UE_LOG(LogTemp,Display,TEXT("WALK capsule %.1f %.1f step %.1f"),Radius,HH,Player->GetCharacterMovement()->MaxStepHeight);
+ for(TActorIterator<AIslandModuleBatch> It(World);It;++It)
+ {
+  auto* G=It->Geometry.Get();
+  if(!G->GetStaticMesh())continue;
+  const FString Name=G->GetStaticMesh()->GetName();
+  const bool Stairs=Name==TEXT("SM_Tread");
+  const bool Bridge=Name==TEXT("SM_Bridge");
+  if(!Stairs && !Bridge && Name!=TEXT("SM_Course"))continue;
+  const FBox Box=G->GetStaticMesh()->GetBoundingBox();
+  for(int32 I=0;I<G->GetInstanceCount();I++)
+  {
+   FTransform Transform;
+   G->GetInstanceTransform(I,Transform,true);
+   const FVector Size=Box.GetSize();
+   int32 Errors=0;
+   FString Detail;
+   const int Steps=Stairs?16:3;
+   for(int Lane=-1;Lane<=1;Lane++)
+   for(int J=0;J<Steps;J++)
+   {
+    const FVector Point=Transform.TransformPosition(Box.Min+Size*FVector(.5+Lane*(Stairs?.31:.39),(J+.5)/Steps,Stairs?double(J+1)/Steps:1.));
+    const FVector Feet=Point+FVector(0,0,HH);
+    FHitResult Hit;
+    const bool Found=World->SweepSingleByChannel(Hit,Feet+FVector(0,0,48),Feet-FVector(0,0,145),FQuat::Identity,ECC_Pawn,Shape,Params);
+    const double Diff=Found?Hit.Location.Z-Feet.Z:-999.;
+    ++Samples;
+    // The capsule rim can touch the next tread. Check each tread directly as well.
+    FHitResult Surface;
+    const FVector Up(0,0,8);
+    const bool StepMissing=Stairs && !World->LineTraceSingleByChannel(Surface,Point+Up,Point-Up,ECC_Pawn,Params);
+    if(!Found || Diff < -10 || (Stairs && (Hit.bStartPenetrating || Diff>Player->GetCharacterMovement()->MaxStepHeight || StepMissing)))
+    {
+     if(Errors++==0) Detail=FString::Printf(TEXT("%s diff %.1f hit %s"),*Point.ToString(),Diff,Hit.GetActor()?*Hit.GetActor()->GetActorNameOrLabel():TEXT("nothing"));
+    }
+   }
+   Failures+=Errors;
+   if(Errors) UE_LOG(LogTemp,Display,TEXT("WALK %s %d %s"),*Name,Errors,*Detail);
+  }
+ }
+ // Check every blocking static component, including torch stands and rails.
+ for(TActorIterator<AActor> It(World);It;++It)
+ {
+  auto* C=Cast<UStaticMeshComponent>(It->GetRootComponent());
+  if(!C || !C->IsQueryCollisionEnabled() || C->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)continue;
+  ++Samples;
+  if(!C->IsPhysicsStateCreated())
+  {
+   ++Failures;
+   UE_LOG(LogTemp,Display,TEXT("WALK missing physics %s"),*It->GetActorNameOrLabel());
+  }
+  if(!It->GetActorNameOrLabel().EndsWith(TEXT("_Half-1")) || C->Bounds.Origin.Z<0)continue;
+  const FVector Middle=C->Bounds.Origin+FVector(C->Bounds.BoxExtent.X-2,0,HH+6-C->Bounds.BoxExtent.Z);
+  FHitResult Hit;
+  ++Samples;
+  if(World->SweepSingleByChannel(Hit,Middle-FVector(0,110,0),Middle+FVector(0,110,0),FQuat::Identity,ECC_Pawn,Shape,Params))
+  {
+   ++Failures;
+   UE_LOG(LogTemp,Display,TEXT("WALK blocked arch %s by %s"),*It->GetActorNameOrLabel(),*GetNameSafe(Hit.GetActor()));
+  }
+ }
+ UE_LOG(LogTemp,Display,TEXT("WALK total %d failed %d"),Samples,Failures);
+ Player->GetWorld()->GetFirstPlayerController()->ConsoleCommand(TEXT("quit"));
+}
+static void WalkIslandRoutes(UWorld* World, ACharacter* Player,float& Time,int32& Stage,float Dt)
+{
+ // Start each route on level ground, then use normal character input without jumping.
+ struct FRoute { FVector Start, End; };
+ TArray<FRoute> Routes;
+ for(TActorIterator<AIslandModuleBatch> It(World);It;++It)
+ {
+  auto* G=It->Geometry.Get();
+  if(!G->GetStaticMesh() || G->GetStaticMesh()->GetName()!=TEXT("SM_Tread"))continue;
+  const FBox Box=G->GetStaticMesh()->GetBoundingBox();
+  for(int32 I=0;I<G->GetInstanceCount();I++)
+  {
+   FTransform T;
+   G->GetInstanceTransform(I,T,true);
+   const FVector Dir=T.GetUnitAxis(EAxis::Y);
+   const FVector A=T.TransformPosition(FVector(Box.GetCenter().X,Box.Min.Y,Box.Min.Z))-Dir*85;
+   const FVector B=T.TransformPosition(FVector(Box.GetCenter().X,Box.Max.Y,Box.Max.Z))+Dir*65;
+   Routes.Add({A,B});
+   Routes.Add({B,A});
+  }
+ }
+ for(double X:{-4250.,4250.})
+ for(double Y:{-1350.,1350.})
+ {
+  Routes.Add({FVector(X-1930,Y,4),FVector(X+1930,Y,4)});
+  Routes.Add({FVector(X+1930,Y,4),FVector(X-1930,Y,4)});
+ }
+ if(Stage>=Routes.Num()){CheckIslandCollision(World,Player);return;}
+ const auto& R=Routes[Stage];
+ const auto Dir=(R.End-R.Start).GetSafeNormal2D();
+ if(Time==0)
+ {
+  Player->SetCanBeDamaged(false);
+  Player->GetCharacterMovement()->StopMovementImmediately();
+  Player->SetActorLocation(R.Start+FVector(0,0,102),false,nullptr,ETeleportType::TeleportPhysics);
+ }
+ Time+=Dt;
+ const FVector Pos=Player->GetActorLocation();
+ const bool Done=FVector::DotProduct(R.End-Pos,Dir)<=12 && FMath::Abs(Pos.Z-R.End.Z-96)<45;
+ if(Done || Time>2+FVector::Dist2D(R.Start,R.End)/250 || Pos.Z< -200)
+ {
+  UE_LOG(LogTemp,Display,TEXT("ROUTE %d %s %s -> %s at %s"),Stage,Done?TEXT("PASS"):TEXT("FAIL"),*R.Start.ToString(),*R.End.ToString(),*Pos.ToString());
+  Time=0;
+  ++Stage;
+ }
+ else Player->AddMovementInput(Dir,1,true);
+}
+#endif
+
 void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
 #if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("IslandCollisionCheck")))
+ {
+  SetActorTickInterval(0.f);
+  if(GetWorld()->GetTimeSeconds()<1.f)return;
+  if(auto* Pawn=UGameplayStatics::GetPlayerCharacter(this,0))
+  {
+   if(FParse::Param(FCommandLine::Get(),TEXT("WalkRoutes"))) WalkIslandRoutes(GetWorld(),Pawn,SmokeElapsed,SmokeStage,Dt);
+   else CheckIslandCollision(GetWorld(),Pawn);
+  }
+  return;
+ }
  // Exercise the Blueprint hit graph in isolation, without splash or overlapping floor actors.
  if(FParse::Param(FCommandLine::Get(),TEXT("WaterDamageCheck")))
  {

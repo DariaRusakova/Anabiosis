@@ -24,6 +24,21 @@ kit_for={'SM_cube':'Course','SM_slab':'Block','SM_column':'Flute','SM_dwarf':'Ob
          'SM_rock_tower':'SpireRock','SM_lava':'Cinder','SM_rock_big':'Crag','SM_basalt':'Reef',
          'SM_stairs':'Tread','SM_ruined_arcade':'Ruin','SM_rock':'Scree'}
 
+# Keep flat walkways on continuous box collision. Non-planar scenery uses
+# the visible triangles on the original static actor so navigation still sees it.
+solid={'Flute','Spire','Obelisk','Vault','Cinder','Scree','Crag','Reef','SpireRock'}
+def prepare_collision():
+    editor=u.get_editor_subsystem(u.EditorAssetSubsystem)
+    for kind in sorted(solid):
+        model=asset('SM_'+kind)
+        body=model.get_editor_property('body_setup')
+        assert body and body.get_outer()==model,kind
+        flag=u.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE
+        if body.get_editor_property('collision_trace_flag')!=flag or not body.get_editor_property('double_sided_geometry'):
+            body.set_editor_property('collision_trace_flag',flag)
+            body.set_editor_property('double_sided_geometry',True)
+            assert editor.save_loaded_asset(model,False)
+
 def vector(p):return p.x,p.y,p.z
 def rotate(r,v):
     p,y,b=map(math.radians,(r.pitch,r.yaw,r.roll))
@@ -50,6 +65,9 @@ def install(path):
         mesh=c.get_editor_property('static_mesh')
         if not mesh:continue
         kind=kit_for.get(mesh.get_name().replace('SM_Bake_',''))
+        if mesh.get_path_name().startswith(kit) and mesh.get_name()[3:] in solid:
+            kind=mesh.get_name()[3:]
+        if label in layout and layout[label]['role']=='stairs':kind='Tread'
         if not kind:continue
         if '_Paving_' in label:kind='Flag'
         elif '_Deck' in label:kind='Bridge'
@@ -62,6 +80,10 @@ def install(path):
         old=c.get_world_scale()
         ext=V(*(abs(v*s) for v,s in zip(vector(dims),vector(old))))
         center=c.get_world_location()+rotate(rotation,offset*old)
+        # The rear middle pillars originally occupied the two forum doorways.
+        if label.endswith(('ForumColonnade-1_C1_1','ForumColonnade1_C1_1')):
+            center.x=math.copysign(1960,center.x)
+            center.y=1650
         if kind=='Tread':
             # Fit to the measured walkable run rather than the old staircase's tall handrails.
             stair=layout[label]
@@ -75,6 +97,43 @@ def install(path):
         factor=V(*(d/s for d,s in zip(vector(ext),vector(new_size))))
         origin=center-rotate(rotation,pivot*factor)
         tr=u.Transform(location=origin,rotation=rotation,scale=factor)
+        if label in layout and not layout[label]['collision'] and layout[label]['role']!='paving':
+            c.modify()
+            c.set_editor_property('use_default_collision',False)
+            c.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
+        elif kind=='Tread':
+            # Align the top of a continuous ramp to the centre of every visible tread.
+            # A capsule can snag on the bevel of the first step even below MaxStepHeight.
+            a.modify()
+            c.modify()
+            c.set_static_mesh(u.load_asset('/Engine/BasicShapes/Cube'))
+            c.set_editor_property('use_default_collision',False)
+            c.set_collision_profile_name('BlockAll')
+            c.set_editor_property('can_character_step_up_on',u.CanBeCharacterBase.ECB_YES)
+            slope=R(roll=-math.degrees(math.atan2(ext.z,ext.y)),yaw=rotation.yaw)
+            ramp_center=center+rotate(rotation,V(0,-ext.y/32,0))-rotate(slope,V(0,0,12))
+            scale=V(ext.x,math.hypot(ext.y,ext.z),24)*.01
+            a.set_actor_transform(u.Transform(location=ramp_center,rotation=slope,scale=scale),False,True)
+            # Bridge the final half-tread to the terrace for narrow traces and feet.
+            cap_name='Landing_'+label
+            cap=existing.get(cap_name) or actors.spawn_actor_from_class(u.StaticMeshActor,V())
+            cap.set_actor_label(cap_name)
+            cap.set_folder_path('Meridian/Collision')
+            part=cap.static_mesh_component
+            part.modify()
+            part.set_static_mesh(c.get_editor_property('static_mesh'))
+            part.set_collision_profile_name('BlockAll')
+            part.set_visibility(False)
+            part.set_hidden_in_game(True)
+            part.set_cast_shadow(False)
+            pos=center+rotate(rotation,V(0,ext.y*15.5/32,ext.z*.5-12))
+            cap.set_actor_transform(u.Transform(location=pos,rotation=rotation,scale=V(ext.x,ext.y/32,24)*.01),False,True)
+        elif kind in solid and c.get_collision_enabled()!=u.CollisionEnabled.NO_COLLISION and a.get_actor_enable_collision():
+            a.modify()
+            c.modify()
+            c.set_static_mesh(asset('SM_'+kind))
+            a.set_actor_transform(tr,False,True)
+            assert c.get_collision_response_to_channel(u.CollisionChannel.ECC_PAWN)==u.CollisionResponseType.ECR_BLOCK,label
         groups[theme,kind].append(tr)
         originals.append(c)
     assert len(originals)>=950,len(originals)
@@ -114,5 +173,6 @@ def install(path):
     assert levels.save_current_level()
     u.log('MERIDIAN saved '+path)
 
+prepare_collision()
 for path in ['/Game/Maps/L_VisualPolish','/Game/Maps/L_ThreeIslands_001']:
     install(path)
