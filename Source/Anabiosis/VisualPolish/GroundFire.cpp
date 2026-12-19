@@ -51,7 +51,9 @@ void AVisualPolishDirector::UpdateGroundFire()
     Patch.Glow=Light;
    }
    const float Phase=Time*12+Patch.Center.X*.03;
-   Patch.Glow->SetIntensity(12000.f+2200.f*FMath::Sin(Phase)+1100.f*FMath::Sin(Phase*1.73f));
+   // Direct test maps use auto exposure instead of the main level's fixed EV.
+   const float Intensity=bEffectsOnly ? 680.f : 12000.f;
+   Patch.Glow->SetIntensity(Intensity*(1.f+.18f*FMath::Sin(Phase)+.09f*FMath::Sin(Phase*1.73f)));
   }
   else if(Patch.Glow.IsValid())Patch.Glow->DestroyComponent();
  }
