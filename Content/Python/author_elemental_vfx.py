@@ -140,20 +140,38 @@ def particles(fire):
     for obj in L.subobjects(system):
         kind=obj.get_class().get_name()
         if kind=='NiagaraStatelessEmitter':
-            field(obj,'SpawnInfos','((Type=Rate,Rate=(Min=115,Max=115,ChannelConstantsAndRanges=(115))))' if fire else '((Amount=(Min=32,Max=32)))')
+            field(obj,'SpawnInfos','((Type=Rate,Rate=(Min=230,Max=230,ChannelConstantsAndRanges=(230))))' if fire else '((Amount=(Min=32,Max=32)))')
         elif kind.endswith('_InitializeParticle'):
             field(obj,'LifetimeDistribution',scalar(.36,.52) if fire else scalar(.18,.46))
             lo,hi=(23,51) if fire else (4,13)
             field(obj,'SpriteSizeDistribution',f'(Min=(X={lo},Y={lo}),Max=(X={hi},Y={hi}),Mode=UniformRange,ChannelConstantsAndRanges=({lo},{hi}))')
         elif kind.endswith('_AddVelocity'):
             field(obj,'ConeVelocityDistribution',scalar(950,1180) if fire else scalar(185,405))
-            field(obj,'ConeAngle','8' if fire else '63')
+            field(obj,'ConeAngle','35' if fire else '63')
         elif kind.endswith('_Drag') and not fire:
             field(obj,'bModuleEnabled','False')
         elif kind.endswith('_ShapeLocation') and fire:
             field(obj,'bModuleEnabled','False')
     assert L.set_sprite_material(system,mat)>0
     assert A.save_loaded_asset(system,False)
+
+def water_stream():
+    mat=A.load_asset(ROOT+'M_Splash')
+    field(mat,'bUsedWithInstancedStaticMeshes','True')
+    node=find(mat,'Custom')
+    node.set_editor_property('code',"""
+float h=sin(UV.x*31.416+UV.y*5.+T*4.);
+float crest=pow(saturate(h),6.);
+return .54+.36*crest+.08*sin(UV.y*18.-T*16.);
+""")
+    tint=find(mat,'VectorParameter','Color')
+    tint.set_editor_property('default_value',u.LinearColor(.08,.91,2.4,1))
+    link(find(mat,'SubstrateWeight'),'Weight',node)
+    link(find(mat,'EyeAdaptationInverse'),'LightValueInput',tint)
+    M.recompile_material(mat)
+    assert A.save_loaded_asset(mat,False)
+
+water_stream()
 
 particles(True)
 particles(False)

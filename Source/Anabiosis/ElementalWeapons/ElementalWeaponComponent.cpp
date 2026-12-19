@@ -290,6 +290,7 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
                                                    Frame.WeaponIndex == 1 ? 1.8f : 1.f);
     }
     UpdateStream();
+    UpdateWaterParticles();
 }
 
 void UElementalWeaponComponent::UpdateStream()
@@ -299,7 +300,7 @@ void UElementalWeaponComponent::UpdateStream()
         VisualDirector=AVisualPolishDirector::ForEffects(GetWorld());
     AVisualPolishDirector* Director=VisualDirector.Get();
     const bool Active=Frame.Attacking && bTrigger && Def;
-    StreamMesh->SetVisibility(Active && Def->StreamMaterial);
+    StreamMesh->SetVisibility(Active && Frame.WeaponIndex==0 && Def->StreamMaterial);
     // Preserve the existing Blueprint firing loop between the water visual pulses.
     if(!Def || !Frame.Firing)
     {
@@ -347,8 +348,9 @@ void UElementalWeaponComponent::UpdateStream()
         GameplayMuzzle->SetAbsolute(true,true,false);
         GameplayMuzzle->SetWorldLocationAndRotation(Start,Direction.Rotation());
     }
+    ShotAxis=Direction;
     SetGameplayFiring(true);
-    if(!Active)
+    if(!Active || !Flame)
     {
         if(NiagaraStream)NiagaraStream->DeactivateImmediate();
         return;
@@ -390,14 +392,8 @@ void UElementalWeaponComponent::UpdateStream()
         StreamMesh->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Direction).ToQuat(),
             (Start+End)*.5,FVector(Width/100,Width/100,FMath::Max(Length,.1f)/100)));
     }
-    if(Impact && Director)
-    {
-        if(UEnemyVisualComponent* Visual=Hit.GetActor() ? Hit.GetActor()->FindComponentByClass<UEnemyVisualComponent>():nullptr)
-            Visual->PlayHit(End);
-        else
-            Director->WeaponImpact(End,Hit.ImpactNormal,!Flame);
-    }
 }
+
 FElementalArmTargets UElementalWeaponComponent::GetArmTargets() const
 {
     FElementalArmTargets Result;

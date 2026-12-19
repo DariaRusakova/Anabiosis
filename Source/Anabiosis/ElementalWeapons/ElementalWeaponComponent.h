@@ -78,5 +78,23 @@ private:
     void SelectWater();
     void ApplyWeapon();
     void UpdateStream();
+    struct FWaterDrop
+    {
+        TWeakObjectPtr<class USphereComponent> Sphere;
+        TWeakObjectPtr<class UProjectileMovementComponent> Movement;
+        FVector Origin;
+        float Phase;
+        FVector Previous;
+        FVector Direction;
+    };
+    TArray<FWaterDrop> Drops;
+    UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> WaterInstances;
+    float LastSpray=-1.f;
+    FVector ShotAxis=FVector::ZeroVector;
+    void LaunchParticle(AActor* Shot,USphereComponent* Sphere,UProjectileMovementComponent* Movement,bool Water,FVector Axis);
+    void UpdateWaterParticles();
+    UFUNCTION() void WaterParticleEnded(AActor* Shot);
+    void EmitSpray(const FHitResult& Hit);
+    UFUNCTION() void ParticleHit(UPrimitiveComponent* Self,AActor* Other,UPrimitiveComponent* Surface,FVector Impulse,const FHitResult& Hit);
     UElementalWeaponDefinition* Definition() const;
 };

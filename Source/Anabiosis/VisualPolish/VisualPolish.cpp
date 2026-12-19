@@ -170,20 +170,28 @@ void AVisualPolishDirector::BeginPlay()
    {RegisterGroundFire(Source.Get());}));
    return;
   }
-  if(bEffectsOnly)
-  {
-   // Hide legacy visuals only. Leave the map's gameplay, movement and collision intact.
-   if(Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletFire")) ||
-      Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletWater")) ||
-      Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorWater")))
-    Actor->SetActorHiddenInGame(true);
-   return;
-  }
+  if(bEffectsOnly && Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorWater")))
+   Actor->SetActorHiddenInGame(true);
   if(!Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletFire")) && !Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletWater")))return;
+  const bool Water=Path.Contains(TEXT("BP_BulletWater"));
+  auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+  TWeakObjectPtr<UElementalWeaponComponent> Gun=Hero?Hero->ElementalWeapons.Get():nullptr;
+  const FVector Axis=Gun.IsValid()?Gun->ShotAxis:FVector::ZeroVector;
+  const TOptional<FVector> Muzzle=Gun.IsValid() && Gun->GameplayMuzzle.IsValid()
+   ? TOptional<FVector>(Gun->GameplayMuzzle->GetComponentLocation()) : TOptional<FVector>();
   // Deferred Blueprint spawns have not constructed their SCS components yet.
   TWeakObjectPtr<AActor> Projectile=Actor;
-  GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this,Projectile]()
-  {if(Projectile.IsValid())ConfigureProjectile(Projectile.Get());}));
+  GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this,Projectile,Gun,Axis,Water,Muzzle]()
+  {
+   if(!Projectile.IsValid())return;
+   ConfigureProjectile(Projectile.Get());
+   auto* Sphere=Projectile->FindComponentByClass<USphereComponent>();
+   auto* Move=Projectile->FindComponentByClass<UProjectileMovementComponent>();
+   // Undo any first tick on the legacy scene root before the first swept move.
+   if(Sphere && Muzzle.IsSet() && !Axis.IsNearlyZero())
+    Sphere->SetWorldLocation(Muzzle.GetValue(),false,nullptr,ETeleportType::TeleportPhysics);
+   if(Gun.IsValid() && Sphere && Move)Gun->LaunchParticle(Projectile.Get(),Sphere,Move,Water,Axis);
+  }));
  }));
 }
 void AVisualPolishDirector::EndPlay(const EEndPlayReason::Type Reason)
