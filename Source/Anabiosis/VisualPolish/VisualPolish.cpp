@@ -117,7 +117,7 @@ void UEnemyVisualComponent::TickComponent(float Dt,ELevelTick Type,FActorCompone
 AVisualPuddle::AVisualPuddle()
 {
  Decal=CreateDefaultSubobject<UDecalComponent>(TEXT("WaterDecal")); RootComponent=Decal;
- Decal->DecalSize=FVector(6,76,89);
+ Decal->DecalSize=FVector(36,82,82);
  InitialLifeSpan=5.f;
 }
 AVisualPolishDirector::AVisualPolishDirector()
@@ -387,6 +387,38 @@ void AVisualPolishDirector::Tick(float Dt)
   }
   return;
  }
+ if(FParse::Param(FCommandLine::Get(),TEXT("WaterSurfaceReview")))
+ {
+  auto* PC=UGameplayStatics::GetPlayerController(this,0);
+  if(!PC || !PC->GetPawn())return;
+  SmokeElapsed+=Dt;
+  if(ReviewStep==0 && SmokeElapsed>1)
+  {
+   PC->GetPawn()->SetActorLocation(FVector(-1150,490,105));
+   PC->SetControlRotation(FRotator(0,90,0));
+   WaterImpact(FVector(-1150,800,165),FVector(0,-1,0));
+   ++ReviewStep;
+  }
+  if(ReviewStep==1 && SmokeElapsed>2)
+  {
+   FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("WallWet.png"),true,false);
+   ++ReviewStep;
+  }
+  if(ReviewStep==2 && SmokeElapsed>3)
+  {
+   PC->GetPawn()->SetActorLocation(FVector(-1550,-280,105));
+   PC->SetControlRotation(FRotator(-10,90,0));
+   WaterImpact(FVector(-1550,70,79),FVector(0,-.4,1).GetSafeNormal());
+   ++ReviewStep;
+  }
+  if(ReviewStep==3 && SmokeElapsed>4)
+  {
+   FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("SlopeWet.png"),true,false);
+   ++ReviewStep;
+  }
+  if(SmokeElapsed>5)PC->ConsoleCommand(TEXT("quit"));
+  return;
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("ElementalFXReview")))
  {
   auto* PC=UGameplayStatics::GetPlayerController(this,0);
@@ -455,7 +487,24 @@ void AVisualPolishDirector::Tick(float Dt)
   if(Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorWater")) && !It->ActorHasTag(TEXT("VP_WaterHandled")))
   {
    It->Tags.Add(TEXT("VP_WaterHandled")); It->SetActorHiddenInGame(true);It->SetLifeSpan(5);
-   WaterImpact(It->GetActorLocation(),FVector::UpVector);
+   // Legacy floor actors do not carry a hit normal. Recover the nearest
+   // solid surface, including vertical faces, without hitting the effect itself.
+   const FVector Origin=It->GetActorLocation();
+   FCollisionQueryParams Query(SCENE_QUERY_STAT(WaterSurface),false,*It);
+   Query.AddIgnoredActor(UGameplayStatics::GetPlayerPawn(this,0));
+   FHitResult Best;
+   double Nearest=36.;
+   for(const FVector Axis:{FVector::UpVector,FVector::ForwardVector,FVector::RightVector})
+   for(double Sign:{1.,-1.})
+   {
+    const FVector Offset=Axis*Sign*38.;
+    FHitResult Hit;
+    if(!GetWorld()->LineTraceSingleByChannel(Hit,Origin+Offset,Origin-Offset,ECC_Visibility,Query)
+       || Hit.bStartPenetrating || Cast<APawn>(Hit.GetActor()))continue;
+    const double Distance=FVector::Distance(Origin,Hit.ImpactPoint);
+    if(Distance<Nearest){Nearest=Distance;Best=Hit;}
+   }
+   if(Best.bBlockingHit)WaterImpact(Best.ImpactPoint,Best.ImpactNormal);
   }
  }
  for(TActorIterator<ACharacter> It(GetWorld());It;++It)
@@ -485,15 +534,15 @@ void AVisualPolishDirector::WeaponImpact(FVector Point,FVector Normal,bool Water
  if(GetWorld()->GetTimeSeconds()-LastImpact<.1f)return;
  LastImpact=GetWorld()->GetTimeSeconds();
  Burst(GetWorld(),Water ? WaterFX:DemonHitFX,Point+Normal*2.f,Normal);
- if(Water && Normal.Z>.45f) WaterImpact(Point,Normal);
+ if(Water) WaterImpact(Point,Normal);
 }
 void AVisualPolishDirector::WaterImpact(FVector Point,FVector Normal)
 {
  const float Time=GetWorld()->GetTimeSeconds();
- if(!PuddleMaterial || Normal.Z<.55f)return;
+ if(!PuddleMaterial || !Normal.Normalize())return;
  Puddles.RemoveAll([](auto P){return !P.IsValid();});
  // Re-wet the same patch without layering decals or cutting short their lifetime.
- for(auto P:Puddles) if(P.IsValid() && FVector::DistSquared(P->GetActorLocation(),Point)<FMath::Square(50.f))
+ for(auto P:Puddles) if(P.IsValid() && FVector::DotProduct(-P->GetActorForwardVector(),Normal)>.88 && FVector::DistSquared(P->GetActorLocation(),Point)<FMath::Square(50.f))
  {
   P->SetLifeSpan(5.f);
   return;
@@ -503,6 +552,11 @@ void AVisualPolishDirector::WaterImpact(FVector Point,FVector Normal)
  if(AVisualPuddle* P=GetWorld()->SpawnActor<AVisualPuddle>(Point+Normal*1.5f,(-Normal).Rotation()))
  {
   P->Decal->SetDecalMaterial(PuddleMaterial);
+  if(auto* Material=P->Decal->CreateDynamicMaterialInstance())
+  {
+   Material->SetVectorParameterValue(TEXT("WaterNormal"),FLinearColor(Normal.X,Normal.Y,Normal.Z,0));
+   Material->SetVectorParameterValue(TEXT("WaterCenter"),FLinearColor(Point.X,Point.Y,Point.Z,1));
+  }
   P->Decal->SetSortOrder(5);
   // PuddleFade tracks the remaining lifespan, including renewed impacts.
   P->Decal->SetFadeScreenSize(0.001f);

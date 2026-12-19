@@ -39,7 +39,7 @@ return float4(c+glint*4.,(1.-smoothstep(.74,.92,r))*(.58+.38*edge)*(1.-smoothste
 POOL = """
 float2 p=UV*2-1;
 float a=atan2(p.y,p.x+.00001);
-float radius=length(p);
+float radius=length(SurfacePos-PoolCenter.xyz)/82.;
 float border=.78+.07*sin(3*a+.5)+.047*sin(7*a)+.026*cos(13*a+1);
 float inside=border-radius;
 float ring=frac(radius*2.4-T*1.35+.018*sin(a*6+T*3));
@@ -48,7 +48,11 @@ float rim=1.-smoothstep(.008,.044,inside);
 float shine=saturate(.35+.6*sin(a*4.+T*.92)+.26*sin(11*a));
 float3 c=lerp(float3(.012,.082,.135),float3(.045,.32,.45),radius);
 c+=float3(.41,.78,.91)*(rim*(.28+.72*shine)+wave*.8);
-return float4(c,smoothstep(.0,.024,inside)*(.71+.21*rim));
+// Clip perpendicular receivers and feather across changes of slope.
+float3 dp=cross(ddx(SurfacePos),ddy(SurfacePos));
+float alignment=abs(dot(dp,Projection.xyz))*rsqrt(max(dot(dp,dp),1.e-16));
+float coverage=smoothstep(.035,.31,alignment);
+return float4(c,smoothstep(.0,.024,inside)*(.71+.21*rim)*coverage);
 """
 
 def field(obj, key, value):
@@ -61,12 +65,34 @@ def find(mat, kind, contains=''):
     return next(x for x in L.subobjects(mat)
                 if x.get_class().get_name()=='MaterialExpression'+kind and contains in L.describe_object(x))
 
+def pool_inputs(mat,expr):
+    pins=list(expr.get_editor_property('inputs'))
+    if len(pins)==5:return
+    assert len(pins) in (2,4)
+    fresh=len(pins)==2
+    for name in ['SurfacePos','Projection','PoolCenter'][len(pins)-2:]:
+        pin=u.CustomInput()
+        pin.set_editor_property('input_name',name)
+        pins.append(pin)
+    expr.set_editor_property('inputs',pins)
+    center=M.create_material_expression(mat,u.MaterialExpressionVectorParameter,-900,840)
+    center.set_editor_property('parameter_name','WaterCenter')
+    assert M.connect_material_expressions(center,'',expr,'PoolCenter')
+    if not fresh:return
+    pos=M.create_material_expression(mat,u.MaterialExpressionWorldPosition,-900,380)
+    direction=M.create_material_expression(mat,u.MaterialExpressionVectorParameter,-900,600)
+    direction.set_editor_property('parameter_name','WaterNormal')
+    direction.set_editor_property('default_value',u.LinearColor(0,0,1,0))
+    assert M.connect_material_expressions(pos,'',expr,'SurfacePos')
+    assert M.connect_material_expressions(direction,'',expr,'Projection')
+
 def shader(mat, code, particle):
     # Retain the original Substrate output, clip planes and particle alpha.
     # Update an existing generated graph in place when iterating on the shader.
     for expr in L.subobjects(mat):
         if (expr.get_class().get_name() == 'MaterialExpressionCustom'
                 and 'return float4(' in expr.get_editor_property('code')):
+            if code==POOL:pool_inputs(mat,expr)
             expr.set_editor_property('code',code)
             M.recompile_material(mat)
             assert A.save_loaded_asset(mat,False)
@@ -85,6 +111,7 @@ def shader(mat, code, particle):
     custom.set_editor_property('code',code)
     for pin,src in zip(inputs,nodes):
         assert M.connect_material_expressions(src,'',custom,str(pin.get_editor_property('input_name')))
+    if code==POOL:pool_inputs(mat,custom)
     def mask(rgb):
         m=M.create_material_expression(mat,u.MaterialExpressionComponentMask)
         for k in 'rgb':
