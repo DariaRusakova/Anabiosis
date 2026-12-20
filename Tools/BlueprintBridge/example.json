@@ -1,0 +1,11 @@
+{
+  "asset": "/Game/BridgeTests/BP_BridgeExample",
+  "create": true,
+  "ops": [
+    {"op":"variable","name":"Count","type":"int","value":"7"},
+    {"op":"event","id":"start","name":"ShowMessage","x":0,"y":720},
+    {"op":"call","id":"print","class":"/Script/Engine.KismetSystemLibrary","name":"PrintString","x":340,"y":720},
+    {"op":"default","pin":"print:InString","value":"Bridge OK"},
+    {"op":"link","from":"start:then","to":"print:execute"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "project_engine": "5.7.4",
+  "sources": [
+    {"asset": "/Game/assets/blood_demon_1/SkeletalMeshes/blood_demon_1", "origin": "existing project asset", "rights": "retain original license"},
+    {"asset": "/Game/assets/dancing_angel/SkeletalMeshes/dancing_angel", "origin": "existing project asset", "rights": "retain original license"},
+    {"asset": "/Game/Models/column-torch/source/ColumnLight02", "origin": "existing project asset", "rights": "retain original license"},
+    {"asset": "/Niagara/DefaultAssets/Templates/Systems/FountainLightweight", "origin": "Epic UE 5.7.4 engine content", "rights": "Unreal Engine content license"},
+    {"asset": "/Niagara/DefaultAssets/Templates/Systems/DirectionalBurstLightweight", "origin": "Epic UE 5.7.4 engine content", "rights": "Unreal Engine content license"}
+  ],
+  "generated": ["procedural materials", "Niagara template derivatives", "lightmap UV mesh copies", "copied map and visual presets"],
+  "external_downloads": []
+}

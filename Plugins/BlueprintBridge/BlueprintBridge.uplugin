@@ -1,0 +1,5 @@
+{
+ "FileVersion": 3, "Version": 1, "VersionName": "1.0",
+ "FriendlyName": "Blueprint Bridge", "EnabledByDefault": true,
+ "Modules": [{"Name":"BlueprintBridge","Type":"Editor","LoadingPhase":"Default"}]
+}

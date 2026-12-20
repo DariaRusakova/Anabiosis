@@ -1,0 +1,12 @@
+{
+  "asset": "/Game/Enemy/BP_EnemyAI",
+  "graph": "EventGraph",
+  "ops": [
+    {"op":"call","id":"raidDisposition","class":"/Script/Anabiosis.PortalEnemyLibrary","name":"PortalIgnoresPlayer","x":70,"y":-2240},
+    {"op":"unlink","from":"3F154B81461C6718929B9BAA6C120D3B:ReturnValue","to":"55A9587D49FB587094530C970A9CE977:B"},
+    {"op":"unlink","from":"3F154B81461C6718929B9BAA6C120D3B:ReturnValue","to":"7292C471426A292DAF65D7889B214B15:IgnoresPlayer"},
+    {"op":"link","from":"3F154B81461C6718929B9BAA6C120D3B:ReturnValue","to":"raidDisposition:ReputationIgnores"},
+    {"op":"link","from":"raidDisposition:ReturnValue","to":"55A9587D49FB587094530C970A9CE977:B"},
+    {"op":"link","from":"raidDisposition:ReturnValue","to":"7292C471426A292DAF65D7889B214B15:IgnoresPlayer"}
+  ]
+}
