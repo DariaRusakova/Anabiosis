@@ -262,21 +262,36 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         Progress+=FString::Printf(TEXT("Демоны  %d / %d"),Kills[1],Goals[1]);
     }
     if(!Open){
-        constexpr float MaxTrust=1000.f; // BPC_Reputation caps each faction separately.
-        Frame(X-238,24,476,60,Ink,Bronze);
-        Text(X-41,42,TEXT("ДОВЕРИЕ"),12,Gold);
-        for(int I=0;I<2;++I){
-            const float A=X+(I?60:-218);
-            const auto Tint=I?Ember:Ice;
-            Text(A,32,I?TEXT("ДЕМОНЫ"):TEXT("АНГЕЛЫ"),12,Tint);
-            Text(A+82,34,FString::Printf(TEXT("%d / %d"),Trust[I],int32(MaxTrust)),10,Ivory);
-            for(int J=0;J<10;++J){
-                float Left=A+J*16;
-                Box(Left,59,14,9,Wine);
-                Box(Left,59,14*FMath::Clamp(Trust[I]*10.f/MaxTrust-J,0.f,1.f),9,Tint);
-            }
+        Frame(X-238,24,476,74,Ink,Bronze);
+        Text(X-216,34,TEXT("АНГЕЛЫ"),12,Ice);
+        Text(X-139,34,FString::FromInt(Trust[0]),12,Ivory);
+        Text(X-40,34,TEXT("ДОВЕРИЕ"),12,Gold);
+        Text(X+96,34,FString::FromInt(Trust[1]),12,Ivory);
+        Text(X+142,34,TEXT("ДЕМОНЫ"),12,Ember);
+        // Both factions share a scale. The fixed notch always marks equal trust.
+        Box(X-218,63,436,16,Coal);
+        Box(X-215,66,430,10,Color(0x544150));
+        const float Marker=X+TrustBalance*210;
+        Box(FMath::Min(X,Marker),66,FMath::Abs(Marker-X),10,TrustBalance<0?Ice:Ember);
+        for(int J=-5;J<=5;++J){
+            const float A=X+42*J;
+            if(J==0)Box(A-1,60,2,22,Gold);
+            else Box(A-1,69,2,5,J<0?Ice:Ember);
         }
+        Gem(Marker,71,12,Coal);
+        Gem(Marker,71,9,Gold);
+        Gem(Marker,71,5,Ivory);
+
         float OrderY=24;
+        if(Hub.IsValid() && Hub->Gate.IsValid()){
+            const bool Done=Hub->Installed==Hub->StageCount;
+            Frame(25,24,348,54,Ink,Done?Gold:Bronze);
+            Text(43,39,Done?TEXT("ПОРТАЛ ВОССТАНОВЛЕН"):FString::Printf(TEXT("ПОРТАЛ   %d / %d"),Hub->Installed,Hub->StageCount),13,Gold);
+            if(Done)Gem(343,51,8,Gold);
+            else for(int J=0;J<Hub->StageCount;++J)
+                Gem(207+J*27,51,7,J<Hub->Installed?Gold:J==Hub->Installed && Hub->Carrying?Ice:Wine);
+            OrderY=86;
+        }
         auto Card=[&](const FString& TitleText,const FString& Detail,FLinearColor Accent){
             Frame(25,OrderY,348,74,Ink,Bronze);
             Gem(47,OrderY+23,6,Accent);
@@ -376,28 +391,18 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             FString Prompt=Near?TEXT("[ B ]   Открыть лавку"):Shop.IsValid()?FString::Printf(TEXT("Лавка   •   %.0f м"),Distance/100):TEXT("Исследуйте острова");
             if(Giver.IsValid() && GiverDistance<=300 && !Active && !Completed)Prompt=TEXT("[ E ]   Поговорить с ангелом");
             if(!Talk.IsEmpty())Prompt=Talk;
-            if(Hub.IsValid() && Hub->Gate.IsValid())
-            {
+            if(Hub.IsValid() && Hub->Gate.IsValid()){
                 const bool Done=Hub->Installed==Hub->StageCount;
-                AActor* Target=Hub->Objective(Player->GetActorLocation());
-                Frame(X-164,88,328,39,Ink,Bronze);
-                Text(X-148,96,Done?TEXT("ПОРТАЛ ВОССТАНОВЛЕН"):FString::Printf(TEXT("ПОРТАЛ   %d / %d"),Hub->Installed,Hub->StageCount),13,Gold);
-                if(!Done)
-                {
-                    for(int J=0;J<Hub->StageCount;J++)Gem(X+20+J*23,107,6,J<Hub->Installed?Gold:J==Hub->Installed && Hub->Carrying?Ice:Wine);
-                    if(Target)
-                    {
-                        const FVector Delta=Target->GetActorLocation()-Player->GetActorLocation();
+                if(auto* Target=Hub->Objective(Player->GetActorLocation())){
+                    const FVector Delta=Target->GetActorLocation()-Player->GetActorLocation();
+                    if(Delta.Size()<=(Done || Hub->Carrying?340.:215.)){
+                        Prompt=Done?TEXT("[ F ]   Выйти из анабиоза"):Hub->Carrying?TEXT("[ F ]   Установить деталь"):TEXT("[ F ]   Подобрать деталь");
+                    }else if(Hub->Carrying){
                         const float Yaw=FMath::FindDeltaAngleDegrees(float(Player->GetControlRotation().Yaw),float(Delta.Rotation().Yaw));
                         const TCHAR* Dir=FMath::Abs(Yaw)<12 ? TEXT("ВПЕРЁД") : FMath::Abs(Yaw)>155 ? TEXT("СЗАДИ") : Yaw<0?TEXT("СЛЕВА"):TEXT("СПРАВА");
-                        const float M=Delta.Size()/100;
-                        Text(X-139,132,FString::Printf(TEXT("%s   •   %s   %.0f м"),Hub->Carrying?TEXT("К ПОРТАЛУ"):TEXT("ДЕТАЛЬ"),Dir,M),12,Ivory);
-                        if(M<=(Hub->Carrying?3.4f:2.15f))
-                            Prompt=Hub->Carrying?TEXT("[ F ]   Установить деталь"):TEXT("[ F ]   Подобрать деталь");
+                        if(!Near && Talk.IsEmpty())Prompt=FString::Printf(TEXT("Портал  •  %s  %.0f м"),Dir,Delta.Size()/100);
                     }
                 }
-                else if(FVector::Dist(Player->GetActorLocation(),Target->GetActorLocation())<340)
-                    Prompt=TEXT("[ F ]   Выйти из анабиоза");
             }
             if(NoticeTime>0){
                 Frame(X-156,H-130,312,40,Ink,Bronze);
@@ -823,6 +828,9 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 Trust[1]=Read(TEXT("DemonReputation"));
                 break;
             }
+            // BPC_Reputation limits each side to 1000 points.
+            const float Balance=FMath::Clamp((Trust[1]-Trust[0])/1000.f,-1.f,1.f);
+            TrustBalance=Initialized?FMath::FInterpTo(TrustBalance,Balance,DT,12.f):Balance;
             Active=Flag(TEXT("QuestActive"));
             if(!Completed && Flag(TEXT("QuestComplete"))){
                 Completed=true;
