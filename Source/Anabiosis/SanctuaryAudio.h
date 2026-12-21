@@ -18,13 +18,10 @@ public:
     static void ToggleMute(UWorld* World);
     static bool Muted();
 private:
-    void CheckMagazine(APawn* Player);
     UPROPERTY() TMap<FName,TObjectPtr<USoundWave>> Clips;
     TWeakObjectPtr<UAudioComponent> Stream;
-    TWeakObjectPtr<UActorComponent> Magazine;
     TArray<TWeakObjectPtr<UAudioComponent>> Beds;
     TMap<FName,double> NextAllowed;
-    int32 Spent[2]={-1,-1};
     FName ActiveStream;
     double StopAt=0;
     bool Review=false;

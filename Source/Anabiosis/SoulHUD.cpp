@@ -377,6 +377,12 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         const FString Count=AmmoLine.IsValid()?AmmoLine->GetText().ToString():FString();
         const bool Empty=Count.StartsWith(TEXT("0 /"));
         Text(W-318,H-68,Count,16,Empty?Ember:Ivory);
+        if(auto* C=Cast<AElementalFirstPersonCharacter>(Player.Get());C && C->ElementalWeapons->IsReloading()){
+            Frame(W-337,H-156,286,43,Ink,Bronze);
+            Text(W-319,H-149,TEXT("ПЕРЕЗАРЯДКА"),11,Gold);
+            Box(W-318,H-128,246,5,Wine);
+            Box(W-318,H-128,246*C->ElementalWeapons->ReloadAlpha(),5,Tint);
+        }
         if(Empty)Text(W-190,H-65,TEXT("[ R ]"),13,Gold);
         else if(Ballistic)Text(W-194,H-64,GunNumber==1?TEXT("ВЕСПЕР"):TEXT("АРГЕНТ"),11,Ash);
         else{

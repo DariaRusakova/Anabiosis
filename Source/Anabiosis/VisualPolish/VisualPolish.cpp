@@ -383,6 +383,41 @@ void AVisualPolishDirector::Tick(float Dt)
  UpdateGroundFire();
  if(Gate.IsValid())UpdateRepair(Dt);
 #if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("ReloadReview")))
+ {
+  auto* PC=GetWorld()->GetFirstPlayerController();
+  auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+  if(!PC || !Hero)return;
+  Hero->SetCanBeDamaged(false);
+  auto* Gear=Hero->ElementalWeapons.Get();
+  const int Slot=ReviewStep/12;
+  if(Slot>=4){PC->ConsoleCommand(TEXT("quit"));return;}
+  const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
+  auto Key=[PC](FKey K,EInputEvent Event){PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,K,Event,FPlatformTime::Cycles64()));};
+  const auto Log=[&](){
+   const FName Fields[]={TEXT("RifleSpent"),TEXT("PistolSpent"),TEXT("FireSpent"),TEXT("WaterSpent")};
+   for(auto* C:Hero->GetComponents())if(auto* P=FindFProperty<FIntProperty>(C->GetClass(),Fields[Slot]))
+    UE_LOG(LogTemp,Display,TEXT("LOADTEST gun=%d step=%d spent=%d loading=%d firing=%d"),Gear->GunNumber,ReviewStep%12,P->GetPropertyValue_InContainer(C),Gear->IsReloading(),Gear->bGameplayFiring);
+  };
+  SmokeElapsed+=Dt;
+  switch(ReviewStep%12){
+   case 0:Key(Keys[Slot],IE_Pressed);++ReviewStep;break;
+   case 1:Key(Keys[Slot],IE_Released);++ReviewStep;break;
+   case 2:if(SmokeElapsed>.65){Key(EKeys::LeftMouseButton,IE_Pressed);++ReviewStep;}break;
+   case 3:if(SmokeElapsed>1.1){Log();Key(EKeys::R,IE_Pressed);++ReviewStep;}break;
+   case 4:Key(EKeys::R,IE_Released);Key(EKeys::LeftMouseButton,IE_Released);++ReviewStep;break;
+   case 5:if(SmokeElapsed>1.35){Log();Key(EKeys::LeftMouseButton,IE_Pressed);++ReviewStep;}break;
+   case 6:if(Gear->ReloadAlpha()>.45 || !Gear->IsReloading()){
+    Log();FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Reload%d.png"),Slot),true,false);
+    ++ReviewStep;}break;
+   case 7:if(SmokeElapsed>2.15){Log();Key(EKeys::LeftMouseButton,IE_Released);++ReviewStep;}break;
+   case 8:if(SmokeElapsed>3.8){Log();Key(EKeys::LeftMouseButton,IE_Pressed);++ReviewStep;}break;
+   case 9:if(SmokeElapsed>4.15){Log();Key(EKeys::LeftMouseButton,IE_Released);++ReviewStep;}break;
+   case 10:++ReviewStep;break;
+   case 11:SmokeElapsed=0;++ReviewStep;break;
+  }
+  return;
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("ArmoryReview")))
  {
   auto* PC=UGameplayStatics::GetPlayerController(this,0);

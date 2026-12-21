@@ -102,31 +102,6 @@ void USanctuaryAudio::Play(UWorld* World,FName Name,float Gain,const FVector* Lo
     if(Mix->Review)UE_LOG(LogTemp,Display,TEXT("MIX %s playing=%d"),*Name.ToString(),Voice->IsPlaying());
 }
 
-void USanctuaryAudio::CheckMagazine(APawn* Player)
-{
-    if(!Magazine.IsValid() || Magazine->GetOwner()!=Player)
-    {
-        Magazine.Reset();
-        Spent[0]=Spent[1]=-1;
-        for(auto* Component:Player->GetComponents())
-            if(Component && Component->GetClass()->GetFName()==TEXT("BPC_Magazines_C"))
-            {
-                Magazine=Component;
-                break;
-            }
-    }
-    auto* Mag=Magazine.Get();
-    if(!Mag)return;
-    for(int32 I=0;I<2;++I)
-    {
-        const auto* Field=FindFProperty<FIntProperty>(Mag->GetClass(),I?TEXT("PistolSpent"):TEXT("RifleSpent"));
-        if(!Field)continue;
-        int32 Value=Field->GetPropertyValue_InContainer(Mag);
-        if(Value<Spent[I])Play(GetWorld(),I?TEXT("PistolReload"):TEXT("RifleReload"),.48f);
-        Spent[I]=Value;
-    }
-}
-
 void USanctuaryAudio::Tick(float DeltaTime)
 {
     UWorld* World=GetWorld();
@@ -134,7 +109,6 @@ void USanctuaryAudio::Tick(float DeltaTime)
     if(auto* PC=World->GetFirstPlayerController())
     {
         if(PC->WasInputKeyJustPressed(EKeys::F10))ToggleMute(World);
-        if(APawn* Player=PC->GetPawn())CheckMagazine(Player);
     }
     if(Stream.IsValid() && World->GetTimeSeconds()>StopAt)
     {

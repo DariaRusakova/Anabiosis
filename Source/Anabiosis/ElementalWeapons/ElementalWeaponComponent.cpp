@@ -1,4 +1,5 @@
 #include "ElementalWeaponComponent.h"
+#include "SanctuaryAudio.h"
 #include "VisualPolish/VisualPolish.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
@@ -162,6 +163,9 @@ void UElementalWeaponComponent::BindInputs(UInputComponent* Input)
     };
     FireAction = Action(TEXT("ElementalFire"));
     AimAction = Action(TEXT("ElementalAim"));
+    ReloadAction=Action(TEXT("MagazineReload"));
+    Mapping->MapKey(ReloadAction,EKeys::R);
+    BindingHandles.Add(Enhanced->BindAction(ReloadAction,ETriggerEvent::Started,this,&ThisClass::StartReload).GetHandle());
     Mapping->MapKey(FireAction, EKeys::LeftMouseButton);
     Mapping->MapKey(AimAction, EKeys::RightMouseButton);
     BindingHandles.Add(Enhanced->BindAction(FireAction, ETriggerEvent::Started, this, &ThisClass::StartFire).GetHandle());
@@ -180,6 +184,7 @@ void UElementalWeaponComponent::ReleaseInput()
     if (UEnhancedInputComponent* Input = BoundInput.Get())
         for (uint32 Handle : BindingHandles) Input->RemoveBindingByHandle(Handle);
     if (InputSubsystem.IsValid() && Mapping) InputSubsystem->RemoveMappingContext(Mapping);
+    ReloadDuration=0;
     BindingHandles.Empty();
     BoundInput.Reset();
     InputSubsystem.Reset();
@@ -211,9 +216,46 @@ void UElementalWeaponComponent::StopPlume()
     if(FlameHeart && FlameHeart->IsActive())FlameHeart->DeactivateImmediate();
 }
 
-void UElementalWeaponComponent::StartFire() { bTrigger = true; }
+void UElementalWeaponComponent::StartReload()
+{
+    if(!Character || !GunNumber || ReloadDuration>0 || Frame.Switching || !ActiveGun.IsValid())return;
+    static const FName Spent[]={TEXT("RifleSpent"),TEXT("PistolSpent"),TEXT("FireSpent"),TEXT("WaterSpent")};
+    for(auto* Component:Character->GetComponents())
+    {
+        if(Component->GetClass()->GetFName()!=TEXT("BPC_Magazines_C"))continue;
+        const auto* Field=FindFProperty<FIntProperty>(Component->GetClass(),Spent[GunNumber-1]);
+        if(!Field || Field->GetPropertyValue_InContainer(Component)<=0)return;
+        StopFire();
+        StopAim();
+        Magazine=Component;
+        ReloadGun=ActiveGun;
+        ReloadTime=0;
+        ReloadDuration=GunNumber==1?2.35f:GunNumber==2?1.28f:1.75f;
+        if(GunNumber<=2)USanctuaryAudio::Play(GetWorld(),GunNumber==1?TEXT("RifleReload"):TEXT("PistolReload"),.48f);
+        return;
+    }
+}
+
+void UElementalWeaponComponent::TickReload(float Dt)
+{
+    if(ReloadDuration<=0)return;
+    if(!ReloadGun.IsValid() || ReloadGun!=ActiveGun || !Magazine.IsValid()){
+        ReloadDuration=0;
+        return;
+    }
+    ReloadTime+=Dt;
+    if(ReloadTime<ReloadDuration)return;
+    ReloadDuration=0;
+    // Use the magazine Blueprint's own slot, capacity and HUD refresh once.
+    if(UFunction* Reload=Magazine->FindFunction(TEXT("ReloadCurrent"))){
+        FStructOnScope Args(Reload);
+        Magazine->ProcessEvent(Reload,Args.GetStructMemory());
+    }
+}
+
+void UElementalWeaponComponent::StartFire() { if(!IsReloading())bTrigger = true; }
 void UElementalWeaponComponent::StopFire() { bTrigger = false; SetGameplayFiring(false); StopPlume(); if (StreamMesh) StreamMesh->SetVisibility(false); }
-void UElementalWeaponComponent::StartAim() { bAiming = true; }
+void UElementalWeaponComponent::StartAim() { if(!IsReloading())bAiming = true; }
 void UElementalWeaponComponent::StopAim() { bAiming = false; }
 void UElementalWeaponComponent::SelectFlame() { RequestSlot(3); }
 void UElementalWeaponComponent::SelectWater() { RequestSlot(4); }
@@ -240,6 +282,7 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
         return;
     }
     SyncWeapon();
+    TickReload(Dt);
     const double Age=GetWorld()->GetTimeSeconds()-LastEmission;
     const bool Lit=GunNumber>0 && GunNumber<=2 && Age<.068;
     FlashMesh->SetVisibility(Lit);
@@ -248,7 +291,7 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     Input.DeltaSeconds = Dt;
     Input.Speed = Character->GetVelocity().Size2D();
     Input.Aiming = bAiming;
-    Input.Trigger = bTrigger;
+    Input.Trigger = bTrigger && !IsReloading();
     Input.SelectWeapon = QueuedWeapon;
     QueuedWeapon = -1;
     const FRotator Look = Character->GetControlRotation();
@@ -287,7 +330,14 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     const float AimStability=1.f-.65f*Aim;
     const FRotator MotionRotation(Frame.RecoilPitch * Def->RecoilScale * AimStability + Frame.SwayPitch * Def->SwayScale,
                                  Frame.SwayYaw * Def->SwayScale, Frame.Roll-4.f*Arc-2.f*Aim);
-    WeaponRoot->SetRelativeLocationAndRotation(Position, (BaseRotation * MotionRotation.Quaternion()).GetNormalized());
+    // Lift and roll the receiver inwards, seat the magazine, rack, recover.
+    const float T=ReloadAlpha();
+    const float Lift=FMath::SmoothStep(0.f,.22f,T)*(1-FMath::SmoothStep(.76f,1.f,T));
+    const float Seat=FMath::SmoothStep(.46f,.56f,T)*(1-FMath::SmoothStep(.56f,.64f,T));
+    const float Rack=FMath::SmoothStep(.65f,.73f,T)*(1-FMath::SmoothStep(.73f,.8f,T));
+    Position+=FVector(6*Lift-3*Rack,-4*Lift,7*Lift+2*Seat);
+    const FRotator ReloadRotation(9*Lift-5*Rack,-26*Lift,(GunNumber<3?57.f:43.f)*Lift+6*Seat);
+    WeaponRoot->SetRelativeLocationAndRotation(Position, (ReloadRotation.Quaternion()*BaseRotation*MotionRotation.Quaternion()).GetNormalized());
     const float FOV = FMath::Lerp(HipFOV, Def->AimFOV, Aim);
     Character->GetFirstPersonCameraComponent()->SetFieldOfView(FOV);
     Character->GetFirstPersonCameraComponent()->SetFirstPersonFieldOfView(FOV);
@@ -424,7 +474,13 @@ FElementalArmTargets UElementalWeaponComponent::GetArmTargets() const
     const FTransform View = Character->GetFirstPersonCameraComponent()->GetComponentTransform();
     Result.Pose = Def->HoldPose;
     Result.RightHand = Mesh.InverseTransformPosition(Weapon.TransformPosition(Def->RightHandOffset));
-    Result.LeftHand = Mesh.InverseTransformPosition(Weapon.TransformPosition(Def->LeftHandOffset));
+    const float T=ReloadAlpha();
+    const float Reach=FMath::SmoothStep(.06f,.29f,T)*(1-FMath::SmoothStep(.34f,.56f,T));
+    const float Grip=FMath::SmoothStep(0.f,.2f,T)*(1-FMath::SmoothStep(.77f,1.f,T));
+    const float Rack=FMath::SmoothStep(.55f,.7f,T)*(1-FMath::SmoothStep(.72f,.88f,T));
+    const FVector Receiver=Def->RightHandOffset+FVector(GunNumber==2?2:13,-3,-5);
+    const FVector Hand=FMath::Lerp(Def->LeftHandOffset,Receiver,Grip)+FVector(-3*Rack,-3*Rack,10*Rack-16*Reach);
+    Result.LeftHand = Mesh.InverseTransformPosition(Weapon.TransformPosition(Hand));
     Result.RightElbow = Mesh.InverseTransformPosition(View.TransformPosition(Def->RightElbowOffset));
     Result.LeftElbow = Mesh.InverseTransformPosition(View.TransformPosition(Def->LeftElbowOffset));
     const FQuat NeutralView = FRotator(0, Character->GetActorRotation().Yaw, 0).Quaternion();

@@ -38,6 +38,8 @@ public:
     bool IsReady() const;
     int32 CurrentGun() const { return GunNumber; }
     int32 EquippedSlot() const { return Frame.WeaponIndex; }
+    bool IsReloading() const { return ReloadDuration>0; }
+    float ReloadAlpha() const { return IsReloading()?ReloadTime/ReloadDuration:0.f; }
     void CancelForMenu() { StopFire(); StopAim(); }
     FElementalArmTargets GetArmTargets() const;
 protected:
@@ -71,6 +73,12 @@ private:
     TWeakObjectPtr<USceneComponent> GameplayMuzzle;
     void SetGameplayFiring(bool Firing);
 
+    UPROPERTY(Transient) TObjectPtr<UInputAction> ReloadAction;
+    TWeakObjectPtr<UActorComponent> Magazine;
+    TWeakObjectPtr<AActor> ReloadGun;
+    float ReloadTime=0, ReloadDuration=0;
+    void StartReload();
+    void TickReload(float Dt);
     bool SpawningPair=false;
     bool bTrigger = false, bAiming = false, bHaveLook = false;
     int32 QueuedWeapon = -1;
