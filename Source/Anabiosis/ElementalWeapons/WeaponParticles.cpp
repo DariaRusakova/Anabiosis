@@ -135,14 +135,7 @@ void UElementalWeaponComponent::UpdateWaterParticles()
  // Sample the moving gameplay colliders, including their gravity and travel time.
  // Short overlapping heads leave a trail that keeps moving after trigger release.
  TArray<FTransform> Transforms;
- Transforms.Reserve(Drops.Num()*5+1);
- // Match the old paired spray without charging twice for each magazine round.
- auto Ribbon=[&](FVector A,FVector B,float Width)
- {
-  const double Span=FVector::Distance(A,B);
-  if(Span<1 || Span>100)return;
-  Transforms.Emplace(FRotationMatrix::MakeFromZ(B-A).ToQuat(),(A+B)*.5,FVector(Width,Width,Span*1.12)*.01);
- };
+ Transforms.Reserve(Drops.Num()*3);
  Drops.RemoveAll([](const FWaterDrop& D){return !D.Sphere.IsValid() || !D.Movement.IsValid() || !D.Movement->IsActive();});
  for(FWaterDrop& Drop:Drops)
  {
@@ -151,26 +144,13 @@ void UElementalWeaponComponent::UpdateWaterParticles()
   Drop.Previous=Pos;
   Drop.Direction=V.GetSafeNormal();
   const float Distance=FVector::Distance(Pos,Drop.Origin);
-  const float Length=FMath::Min(Distance,FMath::Clamp(float(V.Size())*.095f,16.f,98.f));
+  const float Length=FMath::Min(Distance,FMath::Clamp(float(V.Size())*.075f,16.f,82.f));
   if(Length<.5f)continue;
   const FVector Dir=V.GetSafeNormal();
   const FQuat R=FRotationMatrix::MakeFromZ(Dir).ToQuat();
   const float Width=3.6f+.45f*FMath::Sin(Drop.Phase);
   Transforms.Emplace(R,Pos-Dir*Length*.5,FVector(Width,Width,Length)*.01);
-  const FVector Tail=Pos-Dir*Length;
-  const FVector Strand=R.RotateVector(FVector(FMath::Sin(Drop.Phase),FMath::Cos(Drop.Phase),0))*1.4;
-  Ribbon(Tail+Strand,Pos-Strand,2.35f);
-  if(&Drop==&Drops.Last() && GunNumber==4 && Frame.Firing && GameplayMuzzle.IsValid())
-  {
-   const FVector Start=GameplayMuzzle->GetComponentLocation();
-   if(FVector::DotProduct(Pos-Start,Dir)>0 && FVector::DistSquared(Start,Pos)<FMath::Square(95.))
-   {
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(JetContinuity),false,Character);
-    Params.AddIgnoredActor(Drop.Sphere->GetOwner());
-    if(!GetWorld()->LineTraceTestByChannel(Start,Pos,ECC_Visibility,Params))Ribbon(Start,Pos,3.1f);
-   }
-  }
-  for(int I=0;I<3;I++)
+  for(int I=0;I<2;I++)
   {
    const double Angle=Drop.Phase+I*2.7;
    const FVector Side=R.RotateVector(FVector(FMath::Cos(Angle),FMath::Sin(Angle),0));

@@ -355,7 +355,7 @@ void UElementalWeaponComponent::UpdateStream()
     }
     ShotAxis=Direction;
     SetGameplayFiring(true);
-    if(!Active || !Flame || GetWorld()->GetTimeSeconds()-LastEmission>.19)
+    if(!Active || !Flame || GetWorld()->GetTimeSeconds()-LastEmission>.27)
     {
         StopPlume();
         return;
@@ -369,6 +369,9 @@ void UElementalWeaponComponent::UpdateStream()
             Character->AddInstanceComponent(NiagaraStream);
             NiagaraStream->SetAutoActivate(false);
             NiagaraStream->SetAsset(Director->FlameFX);
+            NiagaraStream->SetupAttachment(WeaponRoot);
+            NiagaraStream->SetAbsolute(true,true,true);
+            NiagaraStream->SetWorldLocationAndRotation(Start,FRotationMatrix::MakeFromZ(Direction).ToQuat());
             NiagaraStream->RegisterComponent();
             if(HeartSystem)
             {

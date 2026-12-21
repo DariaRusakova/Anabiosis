@@ -193,7 +193,19 @@ void AVisualPolishDirector::BeginPlay()
   const bool Water=Path.Contains(TEXT("BP_BulletWater"));
   auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
   TWeakObjectPtr<UElementalWeaponComponent> Gun=Hero?Hero->ElementalWeapons.Get():nullptr;
-  if(Gun.IsValid())USanctuaryAudio::Play(GetWorld(),Water?TEXT("Water"):TEXT("Flame"),Water?.32f:.22f);
+  // The magazine owns timing and ammo. Restore the second projectile of each
+  // elemental pulse without recursively firing the gun or paying for two pulses.
+  if(Gun.IsValid() && !Gun->SpawningPair && Gun->bGameplayFiring &&
+     Gun->GunNumber==(Water?4:3) && Gun->GameplayMuzzle.IsValid())
+  {
+   TGuardValue<bool> PairGuard(Gun->SpawningPair,true);
+   FActorSpawnParameters Params;
+   Params.Owner=Actor->GetOwner();
+   Params.Instigator=Actor->GetInstigator();
+   Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   GetWorld()->SpawnActor<AActor>(Actor->GetClass(),Gun->GameplayMuzzle->GetComponentLocation(),Gun->ShotAxis.Rotation(),Params);
+  }
+  if(Gun.IsValid() && !Gun->SpawningPair)USanctuaryAudio::Play(GetWorld(),Water?TEXT("Water"):TEXT("Flame"),Water?.32f:.22f);
   if(Gun.IsValid() && !Water)Gun->LastEmission=GetWorld()->GetTimeSeconds();
   const FVector Axis=Gun.IsValid()?Gun->ShotAxis:FVector::ZeroVector;
   const TOptional<FVector> Muzzle=Gun.IsValid() && Gun->GameplayMuzzle.IsValid()

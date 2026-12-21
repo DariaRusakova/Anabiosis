@@ -71,6 +71,7 @@ private:
     TWeakObjectPtr<USceneComponent> GameplayMuzzle;
     void SetGameplayFiring(bool Firing);
 
+    bool SpawningPair=false;
     bool bTrigger = false, bAiming = false, bHaveLook = false;
     int32 QueuedWeapon = -1;
     void StartFire();

@@ -49,10 +49,10 @@ void UElementalWeaponComponent::SyncWeapon()
     const int32 Number=Name==TEXT("BP_Rifle_C")?1:Name==TEXT("BP_Pistol_C")?2:Name==TEXT("BP_weponFireGun_C")?3:Name==TEXT("BP_weponWaterGun_C")?4:0;
     if(!Number)return;
     if(GunNumber)StopFire();
-    // Keep the short-range fan at ~13 shots/s through the magazine's own cooldown.
+    // One paid pulse every 150 ms. Each pulse launches two independent particles.
     if(Number==3)
         if(auto* Interval=FindFProperty<FNumericProperty>(Gun->GetClass(),TEXT("FireInterval"));Interval && Interval->IsFloatingPoint())
-            Interval->SetFloatingPointPropertyValue(Interval->ContainerPtrToValuePtr<void>(Gun),.075);
+            Interval->SetFloatingPointPropertyValue(Interval->ContainerPtrToValuePtr<void>(Gun),.15);
     GunNumber=Number;
     ActiveGun=Gun;
     Gun->SetActorHiddenInGame(true);
