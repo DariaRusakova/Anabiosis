@@ -86,14 +86,32 @@ void UElementalWeaponComponent::WaterParticleEnded(AActor* Shot)
  // Verify its final segment, never emit on a plain lifetime expiry in open space.
  for(const auto& Drop:Drops)
  {
-  if(!Drop.Sphere.IsValid() || Drop.Sphere->GetOwner()!=Shot)continue;
-  FCollisionQueryParams Params(SCENE_QUERY_STAT(WaterParticleContact),true,Character);
+  // OnDestroyed may run after the actor and collider have been marked for destruction.
+  const USphereComponent* Sphere=Drop.Sphere.Get(true);
+  if(!Sphere || Sphere->GetOwner()!=Shot)continue;
+  FCollisionQueryParams Params(SCENE_QUERY_STAT(WaterParticleContact),false,Character);
   Params.AddIgnoredActor(Shot);
   FHitResult Impact;
-  const FVector End=Drop.Sphere->GetComponentLocation();
-  const float Margin=Drop.Sphere->GetScaledSphereRadius()+5;
-  if(GetWorld()->LineTraceSingleByChannel(Impact,Drop.Previous-Drop.Direction*3,End+Drop.Direction*Margin,ECC_Visibility,Params))
+  const FVector End=Sphere->GetComponentLocation();
+  const float Radius=Sphere->GetScaledSphereRadius();
+  // The movement sweep can stop just shy of contact. A line through the
+  // collider also handles Blueprint contacts routed through overlap.
+  const FVector Start=Drop.Previous-Drop.Direction*3;
+  const auto Shape=FCollisionShape::MakeSphere(FMath::Max(Radius-.5f,.1f));
+  const FCollisionResponseParams Responses(Sphere->GetCollisionResponseToChannels());
+  const bool Swept=GetWorld()->SweepSingleByChannel(Impact,Start,End+Drop.Direction*2,
+     FQuat::Identity,Sphere->GetCollisionObjectType(),Shape,Params,Responses)
+     && !Impact.bStartPenetrating;
+  Params.bTraceComplex=true;
+  if(Swept || (GetWorld()->LineTraceSingleByChannel(Impact,Start,
+     End+Drop.Direction*(Radius+5),ECC_Visibility,Params) && !Impact.bStartPenetrating))
+  {
+#if WITH_EDITOR
+   if(FParse::Param(FCommandLine::Get(),TEXT("ShotReview")))
+    UE_LOG(LogTemp,Display,TEXT("JET recovered water contact %s"),*Impact.ImpactPoint.ToString());
+#endif
    EmitSpray(Impact);
+  }
   break;
  }
 }
@@ -137,13 +155,15 @@ void UElementalWeaponComponent::UpdateWaterParticles()
  // Short overlapping heads leave a trail that keeps moving after trigger release.
  TArray<FTransform> Transforms;
  Transforms.Reserve(Drops.Num()*3);
- Drops.RemoveAll([](const FWaterDrop& D){return !D.Sphere.IsValid() || !D.Movement.IsValid() || !D.Movement->IsActive();});
+ Drops.RemoveAll([](const FWaterDrop& D){return !D.Sphere.IsValid() || !D.Movement.IsValid();});
  for(FWaterDrop& Drop:Drops)
  {
+  // Keep the last live segment until Blueprint destroys a stopped drop.
+  if(!Drop.Movement->IsActive() || !Drop.Movement->UpdatedComponent)continue;
   const FVector Pos=Drop.Sphere->GetComponentLocation();
   const FVector V=Drop.Movement->Velocity;
   Drop.Previous=Pos;
-  Drop.Direction=V.GetSafeNormal();
+  if(!V.IsNearlyZero())Drop.Direction=V.GetSafeNormal();
   const float Distance=FVector::Distance(Pos,Drop.Origin);
   const float Length=FMath::Min(Distance,FMath::Clamp(float(V.Size())*.075f,16.f,82.f));
   if(Length<.5f)continue;
