@@ -139,7 +139,7 @@ private:
  float SmokeInitialHealth=0;
  int32 SmokeFireShots=0,SmokeWaterShots=0;
  FDelegateHandle SmokeSpawnHandle;
- float ScanRemaining=0,LastWater=-10,LastImpact=-10;
+ float ScanRemaining=0,LastImpact=-10;
  int32 DemonCount=0,AngelCount=0;
  TArray<TWeakObjectPtr<AVisualPuddle>> Puddles;
 };

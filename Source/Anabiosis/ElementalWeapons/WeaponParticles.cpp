@@ -103,14 +103,15 @@ void UElementalWeaponComponent::EmitSpray(const FHitResult& Hit)
  if(!VisualDirector.IsValid())return;
  // A colliding parent emits a short-lived spray along the actual surface normal.
  // Children are cosmetic. The projectile Blueprint alone applies damage.
+ const FVector N=Hit.ImpactNormal.GetSafeNormal();
+ // Throttle Niagara bursts only. Paired drops can land on different surfaces.
+ if(!Cast<APawn>(Hit.GetActor()))VisualDirector->WaterImpact(Hit.ImpactPoint,N);
  const float Now=GetWorld()->GetTimeSeconds();
  if(Now-LastSpray<.065f)return;
  LastSpray=Now;
- const FVector N=Hit.ImpactNormal.GetSafeNormal();
  if(VisualDirector->WaterFX)
   UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(),VisualDirector->WaterFX,
    Hit.ImpactPoint+N*2,FRotationMatrix::MakeFromZ(N).Rotator());
- if(!Cast<APawn>(Hit.GetActor()))VisualDirector->WaterImpact(Hit.ImpactPoint,N);
 #if WITH_EDITOR
  if(FParse::Param(FCommandLine::Get(),TEXT("ShotReview")))
   UE_LOG(LogTemp,Display,TEXT("JET splash %s"),*Hit.ImpactPoint.ToString());

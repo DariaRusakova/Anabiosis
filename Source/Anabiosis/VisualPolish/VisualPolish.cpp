@@ -586,6 +586,31 @@ void AVisualPolishDirector::Tick(float Dt)
   auto* Pawn=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
   if(PC && Pawn){
    SmokeElapsed+=Dt;
+   if(FParse::Param(FCommandLine::Get(),TEXT("PuddleReview")))
+   {
+    if(SmokeElapsed<1.f || ReviewStep!=0)return;
+    ++ReviewStep;
+    // Two distinct floor hits, a repeat and a perpendicular face in one frame.
+    FHitResult Contact;
+    Contact.ImpactPoint=FVector(-35,-1910,0);
+    Contact.ImpactNormal=FVector::UpVector;
+    auto* Gun=Pawn->ElementalWeapons.Get();
+    Gun->EmitSpray(Contact);
+    Contact.ImpactPoint.X+=120;
+    Gun->EmitSpray(Contact);
+    Gun->EmitSpray(Contact);
+    Contact.ImpactNormal=FVector::ForwardVector;
+    Gun->EmitSpray(Contact);
+    UE_LOG(LogTemp,Display,TEXT("PUDDLE_CHECK expected=3 actual=%d"),Puddles.Num());
+    ensureAlways(Puddles.Num()==3);
+    Contact.ImpactNormal=FVector::UpVector;
+    Contact.ImpactPoint.Z+=30;
+    Gun->EmitSpray(Contact);
+    UE_LOG(LogTemp,Display,TEXT("PUDDLE_STEP expected=4 actual=%d"),Puddles.Num());
+    ensureAlways(Puddles.Num()==4);
+    PC->ConsoleCommand(TEXT("quit"));
+    return;
+   }
    auto Press=[PC](bool Down){
     PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::LeftMouseButton,
       Down?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
@@ -695,25 +720,26 @@ void AVisualPolishDirector::Tick(float Dt)
 }
 void AVisualPolishDirector::WeaponImpact(FVector Point,FVector Normal,bool Water)
 {
+ if(Water)WaterImpact(Point,Normal);
  if(GetWorld()->GetTimeSeconds()-LastImpact<.1f)return;
  LastImpact=GetWorld()->GetTimeSeconds();
  Burst(GetWorld(),Water ? WaterFX:DemonHitFX,Point+Normal*2.f,Normal);
- if(Water) WaterImpact(Point,Normal);
 }
 void AVisualPolishDirector::WaterImpact(FVector Point,FVector Normal)
 {
- const float Time=GetWorld()->GetTimeSeconds();
  if(!PuddleMaterial)PuddleMaterial=GetDefault<AVisualPolishDirector>()->PuddleMaterial;
  if(!PuddleMaterial || !Normal.Normalize())return;
  Puddles.RemoveAll([](auto P){return !P.IsValid();});
  // Re-wet the same patch without layering decals or cutting short their lifetime.
- for(auto P:Puddles) if(P.IsValid() && FVector::DotProduct(-P->GetActorForwardVector(),Normal)>.88 && FVector::DistSquared(P->GetActorLocation(),Point)<FMath::Square(50.f))
+ for(auto P:Puddles)
  {
+  const FVector PatchNormal=-P->GetActorForwardVector();
+  if(FVector::DotProduct(PatchNormal,Normal)<=.88)continue;
+  const FVector Delta=Point-(P->GetActorLocation()-PatchNormal*1.5);
+  if(Delta.SizeSquared()>=FMath::Square(50.) || FMath::Abs(Delta.Dot(PatchNormal))>10.)continue;
   P->SetLifeSpan(5.f);
   return;
  }
- if(Time-LastWater<.25f)return;
- LastWater=Time;
  if(AVisualPuddle* P=GetWorld()->SpawnActor<AVisualPuddle>(Point+Normal*1.5f,(-Normal).Rotation()))
  {
   P->Decal->SetDecalMaterial(PuddleMaterial);
