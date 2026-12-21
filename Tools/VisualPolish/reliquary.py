@@ -247,17 +247,31 @@ def market():
     crown(s,(45,0,45),24,gold,sun)
     s.gem((46,0,45),(8,12,20),sun,4)
     s.save('SoulBazaar')
+    # One rigid 34.5 degree voussoir. Its origin is on the pitch circle.
     s=Shape()
-    for x in [-10,10]:
-        s.arc((x,0,0),24,3,brass,pi*.15,pi*.85,14)
-        s.arc((x,0,0),24,3,brass,pi*1.15,pi*1.85,14)
+    def v(t,r,x):return (x,r*sin(t),r*cos(t)-208)
+    def quad(a,b,c,d,m):
+        s.tri(a,b,c,m)
+        s.tri(a,c,d,m)
+    for j in range(8):
+        a,b=[(k-4)*34.35*pi/1440 for k in (j,j+1)]
+        for ri,ro,m in [(188,194,brass),(194,197,gold),(197,219,iron),(219,222,brass),(222,227,gold)]:
+            for face in [-30,30]:
+                quad(v(a,ri,face),v(b,ri,face),v(b,ro,face),v(a,ro,face),m)
+            if j in (0,7):
+                t=a if j==0 else b
+                quad(v(t,ri,-30),v(t,ro,-30),v(t,ro,30),v(t,ri,30),brass)
+        for r in (188,227):
+            quad(v(a,r,-30),v(b,r,-30),v(b,r,30),v(a,r,30),brass)
+        for face in [-31,31]:
+            s.rod(v(a,208,face),v(b,208,face),1,1,brass,5)
     for d in (-1,1):
-        s.gem((0,0,34*d),(12,12,17),gold,4)
-        s.gem((0,d*24,0),(6,6,10),ice)
-    s.gem((0,0,0),(16,16,31),sea,5)
-    for j in range(6):
-        a=j*tau/6
-        s.gem((14*cos(a),14*sin(a),0),(5,5,21),ice if j%2 else sun,4)
+        s.gem((30*d,0,0),(7,23,18),gold,4)
+        s.gem((35*d,0,0),(6,16,12),sea,4)
+        s.gem((39*d,0,0),(3,10,7),sun,4)
+        for sign in (-1,1):
+            s.gem(v(sign*.19,208,d*31),(3,6,6),gold,4)
+            s.gem(v(sign*.19,208,d*34),(2,3,3),ice,4)
     s.save('Keystone')
 market()
 

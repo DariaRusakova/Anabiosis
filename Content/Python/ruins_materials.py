@@ -101,8 +101,7 @@ float r=length(p);
 float a=atan2(p.y,p.x);
 float t=Clock*.68;
 float aa=clamp(fwidth(r),.002,.035);
-float wobble=.009*sin(7.*a+t*3.)+.006*cos(13.*a-4.*t);
-float ring=abs(r-.69-wobble);
+float ring=abs(r-.69);
 float corona=.65*exp(-ring*15.)+2.7*exp(-ring*95.);
 float orbit=abs(r-.81);
 float arc=(1.-smoothstep(.004,.007+aa,orbit))*smoothstep(-.25,.2,cos(a*4.-t));
@@ -112,7 +111,7 @@ float script=(1.-smoothstep(.025,.058+aa*6.,marks))*(1.-smoothstep(.009,.023,aa)
 float spiral=sin(a*5.+r*20.-t*4.+sin(9.*a+t*2.+r*6.));
 float mist=pow(saturate(r/.7),2.)*(.18+.14*spiral)*(1.-smoothstep(.58,.73,r));
 float ray=pow(saturate(.5+.5*cos(4.*a)),65.)*exp(-abs(r-.72)*8.)*smoothstep(.18,.5,r);
-float iris=abs(r-.21-.01*sin(t*3.));
+float iris=abs(r-.21);
 float core=exp(-iris*90.)*.75+.15*exp(-iris*14.);
 return 1250.*(Tint*(corona+arc+script+mist+ray+core)+float3(1.,.88,.65)*1.6*exp(-ring*230.))*(1.-smoothstep(.86,.998,r));
 ''')

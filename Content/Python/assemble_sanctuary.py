@@ -58,7 +58,11 @@ for i in [0,1]:
  for p in ('TorchStand','Torch','TorchLight'):
   a=D['VP_Base_'+p+str(i)]
   move(a,(i*2-1)*325,-465,a.get_actor_location().z)
-# Preserve local rotations and spacing of all 12 stones.
+# Six identical removable sectors join the broken sill.
+import math
+arc=u.load_asset('/Game/VisualPolish/Eclipse/SM_Keystone')
+assert arc
+
 dy=-465-D['VP_Base_PortalRune0'].get_actor_location().y
 for k,a in D.items():
  if not k.startswith(('VP_Base_PortalRune','Ruins_Base_Foot','Ruins_Base_Veil','Ruins_Base_Sparks','Ruins_Base_Glow')):continue
@@ -68,10 +72,27 @@ for k,a in D.items():
  if 'PortalRune' in k:
   ix=int(k.split('Rune')[-1])
   if ix>6:continue
+  if ix==3:
+   # The former seventh cap straddles the new crown seam.
+   assert E.destroy_actor(a)
+   continue
+  angle=3.75+34.5*(ix if ix<3 else ix-1)
+  t=math.radians(angle)
+  c=a.static_mesh_component
+  c.modify()
+  c.set_mobility(u.ComponentMobility.MOVABLE)
+  c.set_static_mesh(arc)
+  c.set_material(0,arc.get_material(0))
+  c.set_collision_profile_name('BlockAll')
+  a.set_actor_scale3d(V(1,1,1))
+  a.set_actor_rotation(R(yaw=-90,roll=90-angle),False)
+  move(a,208*math.cos(t),-465,238+208*math.sin(t))
   tag(a,'PortalStone')
   stage=[1,3,5,6,6,4,2][ix]
   tag(a,'GateStage'+str(stage))
- else:tag(a,'GateStage6')
+ else:
+  if 'Veil' in k:move(a,0,-465,238)
+  tag(a,'GateStage6')
  a.set_actor_hidden_in_game(True)
  a.set_actor_enable_collision(False)
  if 'Glow' in k:
@@ -81,6 +102,9 @@ shop=place('Soul_Bazaar','SoulBazaar',904,-950,5,-133)
 tag(shop,'SoulShop')
 A=u.get_editor_subsystem(u.EditorAssetSubsystem)
 S=u.get_editor_subsystem(u.StaticMeshEditorSubsystem) or u.new_object(u.StaticMeshEditorSubsystem)
+if not S.get_simple_collision_count(arc):
+ S.add_simple_collisions(arc,u.ScriptingCollisionShapeType.BOX)
+ assert A.save_loaded_asset(arc,False)
 mesh=shop.static_mesh_component.static_mesh
 if not S.get_simple_collision_count(mesh):
  S.add_simple_collisions(mesh,u.ScriptingCollisionShapeType.BOX)
