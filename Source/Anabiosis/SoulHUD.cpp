@@ -117,6 +117,7 @@ namespace
 {
 float UiScale(FVector2D Size) { return FMath::Min(Size.X/1280.,Size.Y/720.); }
 const TCHAR* Names[]={TEXT("ОГНЕМЁТ"),TEXT("ВОДОМЁТ")};
+const TCHAR* const QuestNames[]={TEXT("ЗАДАНИЕ АНГЕЛА"),TEXT("ЗАДАНИЕ ДЕМОНА"),TEXT("ПОРУЧЕНИЕ АНГЕЛА"),TEXT("ПОРУЧЕНИЕ ДЕМОНА")};
 int Cost(int Level) {return Level==1?30:70;}
 }
 int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool) const
@@ -255,32 +256,86 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         Text(X-157,Y+109,TEXT("Esc   Продолжить       W / S   Выбор"),13,Ash);
         return L;
     }
-    FString Progress;
-    if(Goals[0]>0) Progress=FString::Printf(TEXT("Ангелы  %d / %d"),Kills[0],Goals[0]);
-    if(Goals[1]>0){
-        if(!Progress.IsEmpty()) Progress+=TEXT("      ");
-        Progress+=FString::Printf(TEXT("Демоны  %d / %d"),Kills[1],Goals[1]);
+    // Original pixel portraits shared by the balance scale and journal.
+    auto Portrait=[&](float CX,float CY,bool Angel,float P){
+        static const char* Halo[]={
+            "....ggggggg....","...g.......g...","....ggggggg....",
+            ".......g.......","w....ggggg....w","www.gwwwwwg.www",
+            ".wiwgkkkkkgwiw.","..wwgikkkigww..",".wiwgkikikgwiw.",
+            "..iwgkkkkkgwi..","...i.gkkkg.i...","......gwg......",".......g......."};
+        static const char* Horns[]={
+            "g.............g","gg...........gg","ogg.........ggo",
+            ".ogg..ooo..ggo.",".oorrrooorrroo.","..orrooooorro..",
+            "..rrkkkkkkkrr..","..rkggkkkggkr..","...rkkgkgkkr...",
+            "...rkkkkkkkr...","....rwkwkwr....",".....rkkkr.....","......ror......"};
+        for(int Row=0;Row<13;Row++)for(int Col=0;Col<15;Col++){
+            const char C=(Angel?Halo:Horns)[Row][Col];
+            if(C=='.')continue;
+            Box(CX+(Col-7.5f)*P,CY+(Row-6.5f)*P,P,P,
+                C=='g'?Gold:C=='w'?Ivory:C=='i'?Ice:C=='r'?Color(0xb93333):C=='o'?Ember:Coal);
+        }
+    };
+    auto Pennant=[&](float A,float B,FLinearColor Tint){
+        Box(A,B,3,25,Tint);Box(A+3,B,17,5,Tint);
+        Box(A+3,B+5,13,4,Tint);Box(A+3,B+9,17,5,Tint);
+    };
+    if(Journal){
+        Box(0,0,W,H,FLinearColor(.012,.003,.012,.78));
+        const float Left=X-380,Top=Y-232;
+        Frame(Left-10,Top-8,780,478,Wine,Bronze);
+        Frame(Left,Top,760,462,Ink,Gold);
+        Frame(Left+24,Top-18,380,76,Wine,Gold);
+        Pennant(Left+50,Top+8,Gold);
+        Text(Left+91,Top+2,TEXT("ЖУРНАЛ ЗАДАНИЙ"),20,Ivory);
+        Text(Left+540,Top+18,FString::Printf(TEXT("АКТИВНЫХ   %d"),QuestIds.Num()),14,Gold);
+        if(QuestIds.IsEmpty()){
+            Portrait(X-46,Y-54,true,4);Portrait(X+46,Y-54,false,4);
+            Text(X-151,Y+2,TEXT("Нет активных заданий"),19,Ivory);
+            Text(X-227,Y+50,TEXT("Поговорите с ангелом или демоном на острове."),14,Ash);
+        }
+        for(int32 I=0;I<QuestIds.Num();++I){
+            const int32 Id=QuestIds[I];
+            const bool Angel=Id%2==0, Focus=I==Selected, Pinned=Id==Tracked;
+            const float A=Left+26,B=Top+76+I*80;
+            Frame(A,B,708,74,Focus?Wine:Color(0x30222e),Focus?Gold:Bronze);
+            Portrait(A+44,B+37,Angel,3);
+            Text(A+88,B+11,QuestNames[Id],14,Angel?Ice:Ember);
+            Text(A+88,B+39,QuestDetail[Id],13,Ivory);
+            Frame(A+535,B+12,158,50,Pinned?Color(0x853333):Ink,Pinned?Gold:Bronze);
+            Pennant(A+551,B+25,Pinned?Gold:Ash);
+            Text(A+584,B+27,Pinned?TEXT("На экране"):TEXT("Отметить"),12,Pinned?Ivory:Ash);
+        }
+        if(QuestIds.Num()<=2 && QuestIds.IsValidIndex(Selected)){
+            const int32 Id=QuestIds[Selected];
+            Frame(Left+26,Top+265,708,109,Color(0x241b27),Bronze);
+            Gem(Left+52,Top+290,6,Gold);
+            Text(Left+71,Top+280,TEXT("НАГРАДА"),12,Gold);
+            const FString Prize=Id==0?Reward:Id==1?TEXT("Двойной прыжок и 25 репутации демонов"):
+                Id==2?TEXT("Репутация ангелов"):TEXT("Репутация демонов");
+            Text(Left+45,Top+307,Prize.IsEmpty()?TEXT("Двойной прыжок и 25 репутации ангелов"):Prize,15,Ivory);
+            Text(Left+45,Top+342,Id<2?TEXT("+10 монет за каждое зачтённое убийство"):TEXT("Поручения можно брать повторно."),12,Ash);
+        }
+        Text(Left+32,Top+415,TEXT("W / S   Выбор      Enter / ЛКМ   Флажок"),13,Ash);
+        Frame(Left+534,Top+400,199,46,Wine,Bronze);
+        Text(Left+553,Top+412,TEXT("J / Esc   Закрыть"),13,Ivory);
+        return L;
     }
     if(!Open){
-        Frame(X-238,24,476,74,Ink,Bronze);
-        Text(X-216,34,TEXT("АНГЕЛЫ"),12,Ice);
-        Text(X-139,34,FString::FromInt(Trust[0]),12,Ivory);
-        Text(X-40,34,TEXT("ДОВЕРИЕ"),12,Gold);
-        Text(X+96,34,FString::FromInt(Trust[1]),12,Ivory);
-        Text(X+142,34,TEXT("ДЕМОНЫ"),12,Ember);
-        // Both factions share a scale. The fixed notch always marks equal trust.
-        Box(X-218,63,436,16,Coal);
-        Box(X-215,66,430,10,Color(0x544150));
-        const float Marker=X+TrustBalance*210;
-        Box(FMath::Min(X,Marker),66,FMath::Abs(Marker-X),10,TrustBalance<0?Ice:Ember);
+        Frame(X-238,24,476,60,Ink,Bronze);
+        Portrait(X-204,54,true,2);
+        Portrait(X+204,54,false,2);
+        Box(X-171,46,342,16,Coal);
+        Box(X-168,49,336,10,Color(0x544150));
+        const float Marker=X+TrustBalance*160;
+        Box(FMath::Min(X,Marker),49,FMath::Abs(Marker-X),10,TrustBalance<0?Ice:Ember);
         for(int J=-5;J<=5;++J){
-            const float A=X+42*J;
-            if(J==0)Box(A-1,60,2,22,Gold);
-            else Box(A-1,69,2,5,J<0?Ice:Ember);
+            const float A=X+32*J;
+            if(J==0)Box(A-1,43,2,22,Gold);
+            else Box(A-1,52,2,5,J<0?Ice:Ember);
         }
-        Gem(Marker,71,12,Coal);
-        Gem(Marker,71,9,Gold);
-        Gem(Marker,71,5,Ivory);
+        Gem(Marker,54,12,Coal);
+        Gem(Marker,54,9,Gold);
+        Gem(Marker,54,5,Ivory);
 
         float OrderY=24;
         if(Hub.IsValid() && Hub->Gate.IsValid()){
@@ -292,64 +347,15 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 Gem(207+J*27,51,7,J<Hub->Installed?Gold:J==Hub->Installed && Hub->Carrying?Ice:Wine);
             OrderY=86;
         }
-        auto Card=[&](const FString& TitleText,const FString& Detail,FLinearColor Accent){
-            Frame(25,OrderY,348,74,Ink,Bronze);
-            Gem(47,OrderY+23,6,Accent);
-            Text(64,OrderY+11,TitleText,12,Accent);
-            Text(43,OrderY+36,Detail,14,Ivory);
-            OrderY+=82;
-        };
-        if(Active || (Completed && GetWorld()->GetTimeSeconds()<QuestNoticeUntil))
-            Card(Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):TEXT("ЗАДАНИЕ АНГЕЛА"),Progress,Ice);
-        FString Talk;
-        for(FName Key:{FName(TEXT("WBP_DemonTracker_C")),FName(TEXT("WBP_AngelOrders_C")),FName(TEXT("WBP_DemonOrders_C"))}){
-            auto* Panel=Orders.FindRef(Key).Get();
-            if(!Panel || !Panel->IsInViewport() || !Panel->IsVisible())continue;
-            auto* Line=Cast<UTextBlock>(Panel->GetWidgetFromName(TEXT("DemonLine")));
-            if(!Line || !Line->IsVisible())continue;
-            FString Value=Line->GetText().ToString().TrimStartAndEnd();
-            if(Value.IsEmpty())continue;
-            const bool Angel=Key==TEXT("WBP_AngelOrders_C");
-            if(Value.Contains(TEXT("[ E ]")) || Value.Contains(TEXT("[E]"))){
-                Talk=Angel?TEXT("[ E ]   Поговорить с ангелом"):TEXT("[ E ]   Поговорить с демоном");
-                continue;
-            }
-            if(Value.Contains(TEXT("[F]"))){
-                FString Goal,Target;
-                Value.Split(TEXT("[F]"),&Goal,&Target);
-                Target.RemoveFromStart(TEXT(" Взять"));
-                Frame(25,OrderY,348,98,Ink,Bronze);
-                Gem(47,OrderY+23,6,Angel?Ice:Ember);
-                Text(64,OrderY+11,Angel?TEXT("ПОРУЧЕНИЕ АНГЕЛА"):TEXT("ПОРУЧЕНИЕ ДЕМОНА"),12,Angel?Ice:Ember);
-                Text(43,OrderY+38,Goal.TrimStartAndEnd(),12,Ivory);
-                Text(43,OrderY+64,Target.TrimStartAndEnd(),12,Ash);
-                OrderY+=106;
-                Talk=TEXT("[ F ]   Принять поручение");
-                continue;
-            }
-            FString Head,Body;
-            if(Value.Split(TEXT("•"),&Head,&Body) && !Body.TrimStartAndEnd().IsEmpty()){
-                Value=Body.TrimStartAndEnd();
-                Head.TrimStartAndEndInline();
-            }else Head=Angel?TEXT("ЗАДАНИЕ АНГЕЛА"):TEXT("ЗАДАНИЕ ДЕМОНА");
-            if(Key==TEXT("WBP_DemonTracker_C") && Value.Contains(TEXT("ВЫПОЛНЕНО"))){
-                Card(TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"),TEXT("Награда демона получена"),Ember);
-                continue;
-            }
-            Value.ReplaceInline(TEXT("\r"),TEXT(""));
-            Value.ReplaceInline(TEXT("\n"),TEXT("  "));
-            if(Value.Len()<=25)Card(Head,Value,Angel?Ice:Ember);
-            else{
-                Frame(25,OrderY,348,104,Ink,Bronze);
-                Gem(47,OrderY+23,6,Angel?Ice:Ember);
-                Text(64,OrderY+11,Head,12,Angel?Ice:Ember);
-                int32 CutAt=Value.Left(34).Find(TEXT(" "),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
-                if(CutAt<1)CutAt=32;
-                Text(43,OrderY+38,Value.Left(CutAt),12,Ivory);
-                Text(43,OrderY+63,Value.Mid(CutAt).TrimStart(),12,Ivory);
-                OrderY+=112;
-            }
+        if(Tracked!=INDEX_NONE && QuestIds.Contains(Tracked)){
+            Frame(25,OrderY,348,88,Ink,Bronze);
+            Pennant(43,OrderY+13,Gold);
+            Text(79,OrderY+14,QuestNames[Tracked],12,Tracked%2?Ember:Ice);
+            Text(43,OrderY+48,QuestDetail[Tracked],12,Ivory);
+            OrderY+=96;
         }
+        Frame(25,OrderY,195,38,Ink,Bronze);
+        Text(42,OrderY+9,FString::Printf(TEXT("[ J ]   Журнал   %d"),QuestIds.Num()),12,Gold);
         Frame(W-158,25,132,53,Ink,Bronze);
         Seal(Coin,W-145,32,3);
         Text(W-94,34,FString::FromInt(Coins),20,Ivory);
@@ -503,6 +509,12 @@ int32 USoulHUD::HitButton(FVector2D P) const
         return -1;
     }
     P+=FVector2D(380,232);
+    if(Journal){
+        if(P.X>=534 && P.X<=733 && P.Y>=400 && P.Y<=446)return 4;
+        for(int I=0;I<QuestIds.Num();++I)
+            if(P.X>=26 && P.X<=734 && P.Y>=76+I*80 && P.Y<=150+I*80)return I;
+        return -1;
+    }
     if(Offer){
         if(P.Y>=395 && P.Y<=444){
             if(P.X>=35 && P.X<=370)return 0;
@@ -519,7 +531,7 @@ FReply USoulHUD::NativeOnMouseMove(const FGeometry& G,const FPointerEvent& E)
 {
     if(!Open)return FReply::Unhandled();
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
-    if((i==0||i==1) && Selected!=i){
+    if((Journal?QuestIds.IsValidIndex(i):(i==0||i==1)) && Selected!=i){
         Selected=i;
         USanctuaryAudio::Play(GetWorld(),TEXT("Hover"),.26f);
     }
@@ -531,7 +543,11 @@ FReply USoulHUD::NativeOnMouseButtonDown(const FGeometry& G,const FPointerEvent&
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
     if(Title && i<0)return FReply::Unhandled();
     if(E.GetEffectingButton()==EKeys::LeftMouseButton){
-        if(Pausing && i>=0)PauseAction(i);
+        if(Journal){
+            if(i==4)Toggle();
+            else ToggleFlag(i);
+        }
+        else if(Pausing && i>=0)PauseAction(i);
         else if(Title && i>=0)TitleAction(i);
         else if(Offer && i>=0)Answer(i==0);
         else if(i==2)Toggle();
@@ -548,6 +564,15 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
     if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab ||
        (Offer && (K==EKeys::A || K==EKeys::D || K==EKeys::Left || K==EKeys::Right)))
         USanctuaryAudio::Play(GetWorld(),TEXT("Hover"),.26f);
+    if(Journal){
+        if(K==EKeys::Escape || K==EKeys::J)Toggle();
+        else if(K==EKeys::Enter || K==EKeys::SpaceBar)ToggleFlag(Selected);
+        else if(int N=QuestIds.Num()){
+            if(K==EKeys::Up || K==EKeys::W)Selected=(Selected+N-1)%N;
+            if(K==EKeys::Down || K==EKeys::S || K==EKeys::Tab)Selected=(Selected+1)%N;
+        }
+        return FReply::Handled();
+    }
     if(Pausing){
         if(K==EKeys::Enter || K==EKeys::SpaceBar)PauseAction(Selected);
         else if(K==EKeys::Escape)PauseAction(0);
@@ -685,17 +710,24 @@ void USoulHUD::Answer(bool Accept)
     Offer=false;
     Toggle();
 }
+void USoulHUD::ToggleFlag(int32 Row)
+{
+    if(!Journal || !QuestIds.IsValidIndex(Row))return;
+    Selected=Row;
+    Tracked=Tracked==QuestIds[Row]?INDEX_NONE:QuestIds[Row];
+    USanctuaryAudio::Play(GetWorld(),Tracked==INDEX_NONE?TEXT("Back"):TEXT("Accept"),.45f);
+}
 void USoulHUD::Toggle()
 {
     APlayerController* PC=GetOwningPlayer();
     if(!PC)return;
     if(!Open){
-        if((!Near && !Offer) || UGameplayStatics::IsGamePaused(this))return;
+        if((!Near && !Offer && !Journal) || UGameplayStatics::IsGamePaused(this))return;
         if(auto* C=Cast<AElementalFirstPersonCharacter>(Player.Get())) C->ElementalWeapons->CancelForMenu();
         if(!PC->SetPause(true))return;
         Open=true;
         USanctuaryAudio::Play(GetWorld(),TEXT("Accept"),.43f);
-        Selected=Offer?0:Slot;
+        Selected=Journal?FMath::Max(0,QuestIds.IndexOfByKey(Tracked)):(Offer?0:Slot);
         NoticeTime=0;
         SetVisibility(ESlateVisibility::Visible);
         PC->bShowMouseCursor=true;
@@ -704,6 +736,7 @@ void USoulHUD::Toggle()
     }else{
         USanctuaryAudio::Play(GetWorld(),TEXT("Back"),.38f);
         Open=false;
+        Journal=false;
         PC->SetPause(false);
         PC->bShowMouseCursor=false;
         PC->SetInputMode(FInputModeGameOnly());
@@ -832,14 +865,58 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             const float Balance=FMath::Clamp((Trust[1]-Trust[0])/1000.f,-1.f,1.f);
             TrustBalance=Initialized?FMath::FInterpTo(TrustBalance,Balance,DT,12.f):Balance;
             Active=Flag(TEXT("QuestActive"));
-            if(!Completed && Flag(TEXT("QuestComplete"))){
-                Completed=true;
-                QuestNoticeUntil=GetWorld()->GetTimeSeconds()+15.0;
-            }
+            Completed|=Flag(TEXT("QuestComplete"));
             GiverDistance=Giver.IsValid()?FVector::Dist(Pawn->GetActorLocation(),Giver->GetActorLocation()):0.f;
 
             Goals[0]=Num(TEXT("AngelsRequired"));Goals[1]=Num(TEXT("DemonsRequired"));
             Kills[0]=Num(TEXT("AngelsKilled"));Kills[1]=Num(TEXT("DemonsKilled"));
+            // Stable IDs are independent of the order in which contracts are accepted.
+            QuestIds.Reset();
+            Talk.Reset();
+            if(Active && !Completed){
+                QuestIds.Add(0);
+                QuestDetail[0].Reset();
+                for(int I=0;I<2;++I)if(Goals[I]>0){
+                    if(!QuestDetail[0].IsEmpty())QuestDetail[0]+=TEXT("   ");
+                    QuestDetail[0]+=FString::Printf(TEXT("%s  %d / %d"),I?TEXT("Демоны"):TEXT("Ангелы"),Kills[I],Goals[I]);
+                }
+            }
+            const FName Sources[]={TEXT("WBP_DemonTracker_C"),TEXT("WBP_AngelOrders_C"),TEXT("WBP_DemonOrders_C")};
+            const bool Accepted[]={Flag(TEXT("DemonAccepted")),Flag(TEXT("AngelLoopActive")),Flag(TEXT("DemonLoopActive"))};
+            for(int I=0;I<3;++I){
+                auto* Panel=Orders.FindRef(Sources[I]).Get();
+                auto* Line=Panel?Cast<UTextBlock>(Panel->GetWidgetFromName(TEXT("DemonLine"))):nullptr;
+                if(!Accepted[I]){
+                    if(!Line || !Panel->IsInViewport() || !Panel->IsVisible() || !Line->IsVisible())continue;
+                    const FString Value=Line->GetText().ToString();
+                    if(Value.Contains(TEXT("[F]")))Talk=TEXT("[ F ]   Принять поручение");
+                    else if(Value.Contains(TEXT("[ E ]")) || Value.Contains(TEXT("[E]")))
+                        Talk=I==1?TEXT("[ E ]   Поговорить с ангелом"):TEXT("[ E ]   Поговорить с демоном");
+                    continue;
+                }
+                const int Id=I+1;
+                QuestIds.Add(Id);
+                FString& Detail=QuestDetail[Id];
+                if(I==0){
+                    FString Heading,Progress;
+                    if(Line && Line->GetText().ToString().Split(TEXT("•"),&Heading,&Progress) && Progress.Contains(TEXT("/")))
+                        Detail=Progress.TrimStartAndEnd();
+                    else Detail=FString::Printf(TEXT("Ангелы  %d"),Num(TEXT("DemonProgress")));
+                }else{
+                    // The Blueprint supplies the current ground/flying objective and its quota.
+                    FString Value=Line?Line->GetText().ToString():FString();
+                    int32 Start=Value.Find(TEXT("В бою"));
+                    if(Start>=0)Value.RightChopInline(Start+5);
+                    Value.ReplaceInline(TEXT("\r"),TEXT(" "));
+                    Value.ReplaceInline(TEXT("\n"),TEXT(" "));
+                    Value.TrimStartAndEndInline();
+                    Value.ReplaceInline(TEXT("Летающие "),I==1?TEXT("Летающие демоны "):TEXT("Летающие ангелы "));
+                    Value.ReplaceInline(TEXT("Наземные "),I==1?TEXT("Наземные демоны "):TEXT("Наземные ангелы "));
+                    Detail=Value.IsEmpty() || Value.Contains(TEXT("[F]"))?
+                        (I==1?TEXT("Победить демонов"):TEXT("Победить ангелов")):Value;
+                }
+            }
+            if(!QuestIds.Contains(Tracked))Tracked=INDEX_NONE;
             int Earned=0;
             for(int I=0;I<2;I++){
                 if(Initialized)Earned+=10*FMath::Max(0,Kills[I]-Previous[I]);
@@ -865,10 +942,58 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 NoticeTime=1.45f;
             }
         }
-        if(PC->WasInputKeyJustPressed(EKeys::E))OpenQuest();
-        if(!Offer && Near && PC->WasInputKeyJustPressed(EKeys::B)) Toggle();
+        if(PC->WasInputKeyJustPressed(EKeys::J) && !PC->bShowMouseCursor){
+            Journal=true;
+            Toggle();
+            if(!Open)Journal=false;
+        }
+        if(!Open && PC->WasInputKeyJustPressed(EKeys::E))OpenQuest();
+        if(!Open && Near && PC->WasInputKeyJustPressed(EKeys::B)) Toggle();
     }
 #if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("JournalReview"))){
+        ++TestFrame;
+        auto Input=[PC](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,K,Down?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));};
+        auto Key=[this,&G](FKey K){NativeOnKeyDown(G,FKeyEvent(K,FModifierKeysState(),0,false,0,0));};
+        if(TestFrame==4){
+            Pawn->GetCharacterMovement()->DisableMovement();
+            Pawn->SetCanBeDamaged(false);
+        }
+        for(int I:{7,42,59,75}){
+            if(TestFrame==I)Input(EKeys::J,true);
+            if(TestFrame==I+2)Input(EKeys::J,false);
+        }
+        if(TestFrame==13 || TestFrame==53 || TestFrame==81)Key(EKeys::J);
+        if(TestFrame==16 || TestFrame==28)Pawn->SetActorLocation(FVector(TestFrame==16?-510:510,-1230,104));
+        if(TestFrame==20 || TestFrame==32)Input(EKeys::E,true);
+        if(TestFrame==22 || TestFrame==34)Input(EKeys::E,false);
+        if(TestFrame==24 || TestFrame==36)Key(EKeys::Enter);
+        if(TestFrame==46 || TestFrame==78)Key(EKeys::Enter);
+        if(TestFrame==63){
+            const auto P=G.LocalToAbsolute(G.GetLocalSize()*.5+FVector2D(252,-39)*UiScale(G.GetLocalSize()));
+            NativeOnMouseButtonDown(G,FPointerEvent(0,P,P,TSet<FKey>{EKeys::LeftMouseButton},EKeys::LeftMouseButton,0,FModifierKeysState()));
+        }
+        if(TestFrame==67)Key(EKeys::Escape);
+        if(TestFrame==11 || TestFrame==40 || TestFrame==50 || TestFrame==56 || TestFrame==65 || TestFrame==71 || TestFrame==84){
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Journal%d.png"),TestFrame),true,false);
+            UE_LOG(LogTemp,Display,TEXT("JOURNAL %d open=%d count=%d tracked=%d paused=%d"),TestFrame,Journal,QuestIds.Num(),Tracked,UGameplayStatics::IsGamePaused(this));
+        }
+        if(TestFrame==86 || TestFrame==88)Input(EKeys::J,TestFrame==86);
+        if(TestFrame==90){Key(EKeys::Down);Key(EKeys::Enter);Key(EKeys::J);}
+        if(TestFrame>=93 && TestFrame<113){
+            if(auto* HUD=PC->GetHUD())if(auto* Fn=HUD->FindFunction(TEXT("ReportAngelKill"))){
+                FStructOnScope Args(Fn);
+                HUD->ProcessEvent(Fn,Args.GetStructMemory());
+            }
+        }
+        if(TestFrame==117 || TestFrame==119)Input(EKeys::F,TestFrame==117);
+        if(TestFrame==124 || TestFrame==126)Input(EKeys::J,TestFrame==124);
+        if(TestFrame==115 || TestFrame==129){
+            UE_LOG(LogTemp,Display,TEXT("JOURNAL %d count=%d tracked=%d repeat=%d"),TestFrame,QuestIds.Num(),Tracked,QuestIds.Contains(3));
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Journal%d.png"),TestFrame),true,false);
+        }
+        if(TestFrame==137)PC->ConsoleCommand(TEXT("quit"));
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("PanelReview"))){
         ++TestFrame;
         auto Key=[PC](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,K,Down?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));};
