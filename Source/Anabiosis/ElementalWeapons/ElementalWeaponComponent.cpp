@@ -271,6 +271,39 @@ void UElementalWeaponComponent::ApplyWeapon()
     if (UAnimInstance* Anim = Character->GetFirstPersonMesh()->GetAnimInstance()) Anim->Montage_Stop(.06f);
 }
 
+namespace
+{
+struct FWeaponReloadPose
+{
+    FVector Lift;
+    FRotator Turn;
+    FVector ServicePoint;
+    FVector HandTravel;
+    FVector HandFinish;
+    float FinishTime;
+};
+
+const FWeaponReloadPose& ReloadPose(int32 Slot)
+{
+    static const FWeaponReloadPose Poses[] = {
+        // Rifle: draw down the magazine, seat it and pull the charging handle.
+        {{4,-5,6},{8,-21,49},{13,-3,-6},{0,0,-19},{-9,-2,13},.72f},
+        // Pistol: tip the grip into view, press the magazine up and rack the slide.
+        {{-5,-3,10},{18,-15,63},{1,-3,-8},{0,-2,-14},{-7,-1,17},.64f},
+        // Flamethrower: lower the nozzle and reach back to lock the fuel valve.
+        {{-7,-3,-4},{-12,-24,28},{-6,-9,7},{-10,-6,2},{3,-3,6},.69f},
+        // Water launcher: expose the chamber and pump its handle forward.
+        {{2,-4,5},{7,-17,-33},{19,-7,1},{5,-5,-7},{13,0,2},.76f},
+    };
+    return Poses[FMath::Clamp(Slot,1,4)-1];
+}
+
+float ReloadPulse(float Time, float Start, float Peak, float End)
+{
+    return FMath::SmoothStep(Start,Peak,Time)*(1.f-FMath::SmoothStep(Peak,End,Time));
+}
+}
+
 void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
 {
     Super::TickComponent(Dt, TickType, TickFunction);
@@ -325,18 +358,41 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     const float Arc=4.f*Aim*(1.f-Aim);
     FVector Position = FMath::Lerp(Def->HipLocation, Def->AimLocation, Aim);
     Position+=FVector(.8f*Arc,1.1f*Arc,-1.35f*Arc);
-    Position += FVector(-Frame.RecoilBack * Def->RecoilScale, Frame.WalkSide, Frame.WalkUp - Frame.SwitchDrop * 32);
-    const FQuat BaseRotation = FQuat::Slerp(Def->HipRotation.Quaternion(), Def->AimRotation.Quaternion(), Aim);
     const float AimStability=1.f-.65f*Aim;
-    const FRotator MotionRotation(Frame.RecoilPitch * Def->RecoilScale * AimStability + Frame.SwayPitch * Def->SwayScale,
-                                 Frame.SwayYaw * Def->SwayScale, Frame.Roll-4.f*Arc-2.f*Aim);
-    // Lift and roll the receiver inwards, seat the magazine, rack, recover.
+    FVector Kick=FVector::ZeroVector;
+    FRotator KickRotation=FRotator::ZeroRotator;
+    if(GunNumber<=2)
+    {
+        // Follow the actual shot event, including single shots and short bursts.
+        const float Impulse=ReloadPulse(Age,-.024f,0.f,GunNumber==1?.104f:.19f);
+        Kick.X=-(GunNumber==1?3.2f:4.5f)*Impulse;
+        KickRotation.Pitch=(GunNumber==1?4.5f:10.f)*Impulse;
+        KickRotation.Roll=(GunNumber==1?1.6f:-3.4f)*Impulse;
+    }
+    else if(GunNumber==3)
+    {
+        Kick.X=-2.9*Frame.RecoilBack;
+        Kick.Z=-.45*Frame.RecoilBack;
+        KickRotation.Pitch=2.3*Frame.RecoilPitch;
+        KickRotation.Roll=.85*Frame.RecoilBack;
+    }
+    else
+    {
+        const float Pressure=ReloadPulse(Age,-.018f,0.f,.10f);
+        Kick=FVector(-1.65*Pressure,0,.8*Pressure);
+        KickRotation.Pitch=2.8*Pressure;
+    }
+    Position+=Kick*Def->RecoilScale+FVector(0,Frame.WalkSide,Frame.WalkUp-Frame.SwitchDrop*32);
+    const FQuat BaseRotation=FQuat::Slerp(Def->HipRotation.Quaternion(),Def->AimRotation.Quaternion(),Aim);
+    const FRotator MotionRotation(
+        KickRotation.Pitch*Def->RecoilScale*AimStability+Frame.SwayPitch*Def->SwayScale,
+        Frame.SwayYaw*Def->SwayScale,Frame.Roll-4.f*Arc-2.f*Aim+KickRotation.Roll*AimStability);
+    const auto& Pose=ReloadPose(GunNumber);
     const float T=ReloadAlpha();
-    const float Lift=FMath::SmoothStep(0.f,.22f,T)*(1-FMath::SmoothStep(.76f,1.f,T));
-    const float Seat=FMath::SmoothStep(.46f,.56f,T)*(1-FMath::SmoothStep(.56f,.64f,T));
-    const float Rack=FMath::SmoothStep(.65f,.73f,T)*(1-FMath::SmoothStep(.73f,.8f,T));
-    Position+=FVector(6*Lift-3*Rack,-4*Lift,7*Lift+2*Seat);
-    const FRotator ReloadRotation(9*Lift-5*Rack,-26*Lift,(GunNumber<3?57.f:43.f)*Lift+6*Seat);
+    const float Lift=ReloadPulse(T,0.f,.26f,1.f);
+    const float Finish=ReloadPulse(T,Pose.FinishTime-.09f,Pose.FinishTime,Pose.FinishTime+.12f);
+    Position+=Pose.Lift*Lift-Pose.HandFinish*(.17f*Finish);
+    const FRotator ReloadRotation=Pose.Turn*Lift+FRotator(-3,0,4)*Finish;
     WeaponRoot->SetRelativeLocationAndRotation(Position, (ReloadRotation.Quaternion()*BaseRotation*MotionRotation.Quaternion()).GetNormalized());
     const float FOV = FMath::Lerp(HipFOV, Def->AimFOV, Aim);
     Character->GetFirstPersonCameraComponent()->SetFieldOfView(FOV);
@@ -475,11 +531,12 @@ FElementalArmTargets UElementalWeaponComponent::GetArmTargets() const
     Result.Pose = Def->HoldPose;
     Result.RightHand = Mesh.InverseTransformPosition(Weapon.TransformPosition(Def->RightHandOffset));
     const float T=ReloadAlpha();
-    const float Reach=FMath::SmoothStep(.06f,.29f,T)*(1-FMath::SmoothStep(.34f,.56f,T));
-    const float Grip=FMath::SmoothStep(0.f,.2f,T)*(1-FMath::SmoothStep(.77f,1.f,T));
-    const float Rack=FMath::SmoothStep(.55f,.7f,T)*(1-FMath::SmoothStep(.72f,.88f,T));
-    const FVector Receiver=Def->RightHandOffset+FVector(GunNumber==2?2:13,-3,-5);
-    const FVector Hand=FMath::Lerp(Def->LeftHandOffset,Receiver,Grip)+FVector(-3*Rack,-3*Rack,10*Rack-16*Reach);
+    const auto& Pose=ReloadPose(GunNumber);
+    const float Grip=FMath::SmoothStep(.05f,.24f,T)*(1.f-FMath::SmoothStep(.79f,1.f,T));
+    const float Reach=ReloadPulse(T,.21f,.39f,.56f);
+    const float Finish=ReloadPulse(T,Pose.FinishTime-.12f,Pose.FinishTime,Pose.FinishTime+.13f);
+    const FVector Service=Def->RightHandOffset+Pose.ServicePoint;
+    const FVector Hand=FMath::Lerp(Def->LeftHandOffset,Service,Grip)+Pose.HandTravel*Reach+Pose.HandFinish*Finish;
     Result.LeftHand = Mesh.InverseTransformPosition(Weapon.TransformPosition(Hand));
     Result.RightElbow = Mesh.InverseTransformPosition(View.TransformPosition(Def->RightElbowOffset));
     Result.LeftElbow = Mesh.InverseTransformPosition(View.TransformPosition(Def->LeftElbowOffset));

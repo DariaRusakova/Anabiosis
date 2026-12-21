@@ -206,7 +206,7 @@ void AVisualPolishDirector::BeginPlay()
    GetWorld()->SpawnActor<AActor>(Actor->GetClass(),Gun->GameplayMuzzle->GetComponentLocation(),Gun->ShotAxis.Rotation(),Params);
   }
   if(Gun.IsValid() && !Gun->SpawningPair)USanctuaryAudio::Play(GetWorld(),Water?TEXT("Water"):TEXT("Flame"),Water?.32f:.22f);
-  if(Gun.IsValid() && !Water)Gun->LastEmission=GetWorld()->GetTimeSeconds();
+  if(Gun.IsValid())Gun->LastEmission=GetWorld()->GetTimeSeconds();
   const FVector Axis=Gun.IsValid()?Gun->ShotAxis:FVector::ZeroVector;
   const TOptional<FVector> Muzzle=Gun.IsValid() && Gun->GameplayMuzzle.IsValid()
    ? TOptional<FVector>(Gun->GameplayMuzzle->GetComponentLocation()) : TOptional<FVector>();
