@@ -51,6 +51,9 @@ private:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> WeaponMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamMesh;
     UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> NiagaraStream;
+    UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> FlameHeart;
+    UPROPERTY() TObjectPtr<class UNiagaraSystem> HeartSystem;
+    void StopPlume();
     TWeakObjectPtr<AVisualPolishDirector> VisualDirector;
     UPROPERTY() TObjectPtr<UStaticMesh> StreamShape;
     UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;

@@ -68,6 +68,7 @@ UElementalWeaponComponent::UElementalWeaponComponent()
     PrimaryComponentTick.bCanEverTick = true;
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     StreamShape = Sphere.Object;
+    HeartSystem=ConstructorHelpers::FObjectFinder<UNiagaraSystem>(TEXT("/Game/VisualPolish/NS_FlameHeart")).Object;
     Guns[0]=ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Game/VisualPolish/Eclipse/SM_Vesper")).Object;
     FlashModels[0]=ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Game/VisualPolish/Eclipse/SM_VesperFlash")).Object;
     TrailModels[0]=ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Game/VisualPolish/Eclipse/SM_VesperTrail")).Object;
@@ -188,7 +189,7 @@ void UElementalWeaponComponent::ReleaseInput()
     QueuedWeapon = -1;
     Motion = AnabiosisWeapons::MotionState();
     Frame = AnabiosisWeapons::MotionFrame();
-    if (NiagaraStream) NiagaraStream->DeactivateImmediate();
+    StopPlume();
     if (StreamMesh) StreamMesh->SetVisibility(false);
     if (Character && WeaponRoot) ApplyWeapon();
     if (Character && WeaponRoot)
@@ -204,8 +205,14 @@ void UElementalWeaponComponent::EndPlay(const EEndPlayReason::Type Reason)
     Super::EndPlay(Reason);
 }
 
+void UElementalWeaponComponent::StopPlume()
+{
+    if(NiagaraStream && NiagaraStream->IsActive())NiagaraStream->DeactivateImmediate();
+    if(FlameHeart && FlameHeart->IsActive())FlameHeart->DeactivateImmediate();
+}
+
 void UElementalWeaponComponent::StartFire() { bTrigger = true; }
-void UElementalWeaponComponent::StopFire() { bTrigger = false; SetGameplayFiring(false); if (NiagaraStream) NiagaraStream->DeactivateImmediate(); if (StreamMesh) StreamMesh->SetVisibility(false); }
+void UElementalWeaponComponent::StopFire() { bTrigger = false; SetGameplayFiring(false); StopPlume(); if (StreamMesh) StreamMesh->SetVisibility(false); }
 void UElementalWeaponComponent::StartAim() { bAiming = true; }
 void UElementalWeaponComponent::StopAim() { bAiming = false; }
 void UElementalWeaponComponent::SelectFlame() { RequestSlot(3); }
@@ -228,7 +235,7 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     LimitFlameTravel(Dt);
     if (!WeaponRoot || !Character || !Character->IsLocallyControlled())
     {
-        if (NiagaraStream) NiagaraStream->DeactivateImmediate();
+        StopPlume();
     if (StreamMesh) StreamMesh->SetVisibility(false);
         return;
     }
@@ -305,12 +312,12 @@ void UElementalWeaponComponent::UpdateStream()
         VisualDirector=AVisualPolishDirector::ForEffects(GetWorld());
     AVisualPolishDirector* Director=VisualDirector.Get();
     const bool Active=Frame.Attacking && bTrigger && Def;
-    StreamMesh->SetVisibility(Active && GunNumber==3 && Def->StreamMaterial);
+    StreamMesh->SetVisibility(false);
     // Preserve the existing Blueprint firing loop between the water visual pulses.
     if(!Def || !Frame.Firing || !GunNumber || Frame.WeaponIndex!=(GunNumber-1)%2)
     {
         SetGameplayFiring(false);
-        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
+        StopPlume();
         return;
     }
     const UCameraComponent* Camera=Character->GetFirstPersonCameraComponent();
@@ -323,7 +330,7 @@ void UElementalWeaponComponent::UpdateStream()
     {
         SetGameplayFiring(false);
         StreamMesh->SetVisibility(false);
-        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
+        StopPlume();
         return;
     }
     FVector Target=ViewStart+Camera->GetForwardVector()*(Def->StreamRange+100);
@@ -350,7 +357,7 @@ void UElementalWeaponComponent::UpdateStream()
     SetGameplayFiring(true);
     if(!Active || !Flame || GetWorld()->GetTimeSeconds()-LastEmission>.19)
     {
-        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
+        StopPlume();
         return;
     }
     if(Flame && Director && Director->FlameFX)
@@ -363,6 +370,15 @@ void UElementalWeaponComponent::UpdateStream()
             NiagaraStream->SetAutoActivate(false);
             NiagaraStream->SetAsset(Director->FlameFX);
             NiagaraStream->RegisterComponent();
+            if(HeartSystem)
+            {
+                FlameHeart=NewObject<UNiagaraComponent>(Character,TEXT("ElementalIgnition"));
+                Character->AddInstanceComponent(FlameHeart);
+                FlameHeart->SetAutoActivate(false);
+                FlameHeart->SetAsset(HeartSystem);
+                FlameHeart->SetupAttachment(NiagaraStream);
+                FlameHeart->RegisterComponent();
+            }
         }
         const FNiagaraVariable MaterialParameter(FNiagaraTypeDefinition(UMaterialInterface::StaticClass()),TEXT("User.EffectMaterial"));
         UMaterialInstanceDynamic* ClipMaterial=Cast<UMaterialInstanceDynamic>(NiagaraStream->GetOverrideParameters().GetUObject(MaterialParameter));
@@ -371,6 +387,7 @@ void UElementalWeaponComponent::UpdateStream()
             {
                 ClipMaterial=UMaterialInstanceDynamic::Create(Source,NiagaraStream);
                 NiagaraStream->SetVariableMaterial(TEXT("User.EffectMaterial"),ClipMaterial);
+                if(FlameHeart)FlameHeart->SetVariableMaterial(TEXT("User.EffectMaterial"),ClipMaterial);
             }
         if(ClipMaterial)
         {
@@ -382,10 +399,12 @@ void UElementalWeaponComponent::UpdateStream()
         NiagaraStream->SetWorldLocationAndRotation(Start,FRotationMatrix::MakeFromZ(Direction).ToQuat());
         NiagaraStream->SetWorldScale3D(FVector(FMath::Max(.015f,Def->StreamRange/500.f)));
         if(!NiagaraStream->IsActive()) NiagaraStream->Activate(true);
+        if(FlameHeart && !FlameHeart->IsActive())FlameHeart->Activate(true);
     }
     else
     {
-        if(NiagaraStream)NiagaraStream->DeactivateImmediate();
+        StopPlume();
+        StreamMesh->SetVisibility(Def->StreamMaterial!=nullptr);
         const float Width=Def->StreamWidth;
         StreamMesh->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Direction).ToQuat(),
             (Start+End)*.5,FVector(Width/100,Width/100,FMath::Max(Length,.1f)/100)));
