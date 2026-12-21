@@ -265,10 +265,18 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         }
         Medallion(25,H-94,Skull);
         Frame(W-295,H-94,231,64,Ink,Bronze);
-        Text(W-274,H-89,FString::Printf(TEXT("%d    %s"),Slot+1,Names[Slot]),16,Slot?Ice:Ember);
+        if(GunNumber==1 || GunNumber==2)
+        {
+            Text(W-274,H-89,GunNumber==1?TEXT("1    АВТОМАТ"):TEXT("2    ПИСТОЛЕТ"),16,Gold);
+            Text(W-274,H-59,GunNumber==1?TEXT("ВЕСПЕР"):TEXT("АРГЕНТ"),12,Ivory);
+        }
+        else
+        {
+        Text(W-274,H-89,FString::Printf(TEXT("%d    %s"),Slot+3,Names[Slot]),16,Slot?Ice:Ember);
         Text(W-274,H-59,FString::Printf(TEXT("УР. %d / 3"),Levels[Slot]),12,Ivory);
         for(int j=0;j<3;j++) Gem(W-174+j*25,H-49,7,j<Levels[Slot]?Gold:Wine);
         Medallion(W-88,H-94,Slot?Water:Fire);
+        }
         if(!Offer){
             Box(X-2,Y-2,5,5,Coal);Box(X-1,Y-1,3,3,Ivory);
             Frame(X-156,H-81,312,44,Ink,Near?Gold:Bronze);
@@ -567,6 +575,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 if(It->GetClass()->GetName()==TEXT("BP_QuestAngel_C")) Giver=*It;
             }
     }
+    GunNumber=Pawn->ElementalWeapons->CurrentGun();
     Slot=Pawn->ElementalWeapons->EquippedSlot();
     HP=Pawn->SoulHealth;
     NoticeTime-=DT;

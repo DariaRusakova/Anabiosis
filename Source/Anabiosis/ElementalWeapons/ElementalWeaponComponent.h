@@ -36,6 +36,7 @@ public:
     void BindInputs(UInputComponent* Input);
     void ReleaseInput();
     bool IsReady() const;
+    int32 CurrentGun() const { return GunNumber; }
     int32 EquippedSlot() const { return Frame.WeaponIndex; }
     void CancelForMenu() { StopFire(); StopAim(); }
     FElementalArmTargets GetArmTargets() const;
@@ -55,8 +56,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UInputMappingContext> Mapping;
     UPROPERTY(Transient) TObjectPtr<UInputAction> FireAction;
     UPROPERTY(Transient) TObjectPtr<UInputAction> AimAction;
-    UPROPERTY(Transient) TObjectPtr<UInputAction> FlameAction;
-    UPROPERTY(Transient) TObjectPtr<UInputAction> WaterAction;
+
     TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> InputSubsystem;
     TWeakObjectPtr<UEnhancedInputComponent> BoundInput;
     TArray<uint32> BindingHandles;
@@ -67,7 +67,7 @@ private:
     bool bGameplayFiring=false, bGameplaySelectionReady=false;
     TWeakObjectPtr<USceneComponent> GameplayMuzzle;
     void SetGameplayFiring(bool Firing);
-    void SelectGameplayWeapon();
+
     bool bTrigger = false, bAiming = false, bHaveLook = false;
     int32 QueuedWeapon = -1;
     void StartFire();
@@ -97,7 +97,18 @@ private:
         float Range;
     };
     TArray<FFlameShot> FlameShots;
-    double NextFlameTime = 0;
+    UPROPERTY() TObjectPtr<UStaticMesh> Guns[2];
+    UPROPERTY() TObjectPtr<UStaticMesh> FlashModels[2];
+    UPROPERTY() TObjectPtr<UStaticMesh> TrailModels[2];
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FlashMesh;
+    UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> FlashLight;
+    TWeakObjectPtr<AActor> ActiveGun;
+    int32 GunNumber=0;
+    double LastEmission=-10;
+    void RequestSlot(int32 Slot);
+    void SyncWeapon();
+    void RoundSpawned(AActor* Round,bool Rifle);
+    UFUNCTION() void RoundEnded(AActor* Round);
     void LimitFlameTravel(float Dt);
     FVector ShotAxis=FVector::ZeroVector;
     void LaunchParticle(AActor* Shot,USphereComponent* Sphere,UProjectileMovementComponent* Movement,bool Water,FVector Axis);

@@ -164,7 +164,7 @@ float AElementalFirstPersonCharacter::TakeDamage(float Amount, FDamageEvent cons
     if(!ElementalWeapons->IsReady() || !GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")))
         return Super::TakeDamage(Amount,Event,Source,Causer);
     if(GetWorld()->GetTimeSeconds()<GraceUntil || !CanBeDamaged())return 0;
-    const float Applied=Super::TakeDamage(Amount*(1.f-.1f*Protection[ElementalWeapons->EquippedSlot()]),Event,Source,Causer);
+    const float Applied=Super::TakeDamage(Amount*(ElementalWeapons->CurrentGun()>=3 ? 1.f-.1f*Protection[ElementalWeapons->EquippedSlot()] : 1.f),Event,Source,Causer);
     SoulHealth=FMath::Clamp(SoulHealth-Applied,0.f,100.f);
     if(SoulHealth<=0.f)ReturnToHub();
     return Applied;

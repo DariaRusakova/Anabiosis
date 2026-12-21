@@ -161,6 +161,16 @@ AVisualPolishDirector* AVisualPolishDirector::ForEffects(UWorld* World)
 void AVisualPolishDirector::BeginPlay()
 {
  Super::BeginPlay();
+ // A saved level can override constructor defaults with empty asset references.
+ // BP_FirstPersonCharacter clears PuddleMaterial during its own BeginPlay.
+ // Restore the native default once all placed actors have initialized.
+ GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this]()
+ {
+  if(!PuddleMaterial)PuddleMaterial=GetDefault<AVisualPolishDirector>()->PuddleMaterial;
+ }));
+ if(!WaterFX)WaterFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));
+ if(!FlameFX)FlameFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_FlameStream.NS_FlameStream"));
+ if(!AngelHitFX)AngelHitFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_AngelHit.NS_AngelHit"));
  if(!bEffectsOnly)SetupAtmosphere();
  for(TActorIterator<AActor> It(GetWorld());It;++It)
  {
@@ -195,10 +205,18 @@ void AVisualPolishDirector::BeginPlay()
   }
   if(bEffectsOnly && Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorWater")))
    Actor->SetActorHiddenInGame(true);
+  const bool Rifle=Path.EndsWith(TEXT("/BP_RifleRound.BP_RifleRound_C"));
+  if(Rifle || Path.EndsWith(TEXT("/BP_PistolRound.BP_PistolRound_C")))
+  {
+   if(auto* Shooter=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
+    Shooter->ElementalWeapons->RoundSpawned(Actor,Rifle);
+   return;
+  }
   if(!Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletFire")) && !Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_BulletWater")))return;
   const bool Water=Path.Contains(TEXT("BP_BulletWater"));
   auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
   TWeakObjectPtr<UElementalWeaponComponent> Gun=Hero?Hero->ElementalWeapons.Get():nullptr;
+  if(Gun.IsValid() && !Water)Gun->LastEmission=GetWorld()->GetTimeSeconds();
   const FVector Axis=Gun.IsValid()?Gun->ShotAxis:FVector::ZeroVector;
   const TOptional<FVector> Muzzle=Gun.IsValid() && Gun->GameplayMuzzle.IsValid()
    ? TOptional<FVector>(Gun->GameplayMuzzle->GetComponentLocation()) : TOptional<FVector>();
@@ -382,6 +400,34 @@ void AVisualPolishDirector::Tick(float Dt)
   }
  UpdateGroundFire();
 #if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("ArmoryReview")))
+ {
+  auto* PC=UGameplayStatics::GetPlayerController(this,0);
+  SetActorTickInterval(0);
+  auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+  if(!PC || !Hero)return;
+  Hero->SetCanBeDamaged(false);
+  auto* Gear=Hero->ElementalWeapons.Get();
+  SmokeElapsed+=Dt;
+  const int Slot=ReviewStep/5;
+  if(Slot>=4){PC->ConsoleCommand(TEXT("quit"));return;}
+  const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
+  auto Key=[PC](FKey K,EInputEvent Event){PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,K,Event,FPlatformTime::Cycles64()));};
+  switch(ReviewStep%5)
+  {
+  case 0:if(SmokeElapsed>.6){PC->SetControlRotation(FRotator(-28,65+Slot*43,0));Key(Keys[Slot],IE_Pressed);++ReviewStep;}break;
+  case 1:Key(Keys[Slot],IE_Released);++ReviewStep;break;
+  case 2:if(SmokeElapsed>1.3){Key(EKeys::LeftMouseButton,IE_Pressed);++ReviewStep;}break;
+  case 3:if((Slot<2 && GetWorld()->GetTimeSeconds()-Gear->LastEmission<.05 && SmokeElapsed>1.30) || SmokeElapsed>2.0)
+   {
+    UE_LOG(LogTemp,Display,TEXT("ARMORY key=%d slot=%d firing=%d age=%.2f drops=%d"),Slot+1,Gear->GunNumber,Gear->bGameplayFiring,GetWorld()->GetTimeSeconds()-Gear->LastEmission,Gear->Drops.Num());
+    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Gun%d.png"),Slot+1),true,false);
+    ++ReviewStep;
+   }break;
+  case 4:if(SmokeElapsed>2.3){Key(EKeys::LeftMouseButton,IE_Released);++ReviewStep; SmokeElapsed=0;}break;
+  }
+  return;
+ }
  if(FParse::Param(FCommandLine::Get(),TEXT("GroundFireReview")))
  {
   auto* PC=UGameplayStatics::GetPlayerController(this,0);
@@ -630,6 +676,7 @@ void AVisualPolishDirector::WeaponImpact(FVector Point,FVector Normal,bool Water
 void AVisualPolishDirector::WaterImpact(FVector Point,FVector Normal)
 {
  const float Time=GetWorld()->GetTimeSeconds();
+ if(!PuddleMaterial)PuddleMaterial=GetDefault<AVisualPolishDirector>()->PuddleMaterial;
  if(!PuddleMaterial || !Normal.Normalize())return;
  Puddles.RemoveAll([](auto P){return !P.IsValid();});
  // Re-wet the same patch without layering decals or cutting short their lifetime.
@@ -765,13 +812,13 @@ void AVisualPolishDirector::RunSmokeTest(float Dt)
    const float Left=FVector::Distance(Arms->GetSocketLocation(TEXT("hand_l")),Arms->GetComponentTransform().TransformPosition(Targets.LeftHand));
    UE_LOG(LogTemp,Display,TEXT("VP_GRIP right=%.2fcm left=%.2fcm"),Right,Left);
    Check(Targets.Valid && Right<15 && Left<15,TEXT("Hand IK reaches grips"));
-   PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::Two,IE_Pressed,FPlatformTime::Cycles64()));
+   PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::Four,IE_Pressed,FPlatformTime::Cycles64()));
   }
   SmokeStage=3;
  }
  if(SmokeStage==3 && SmokeElapsed>4)
  {
-  PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::Two,IE_Released,FPlatformTime::Cycles64()));
+  PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::Four,IE_Released,FPlatformTime::Cycles64()));
   Check(Player && Player->ElementalWeapons->Frame.WeaponIndex==1,TEXT("Enhanced input key selects water"));
   for(auto Ptr:SmokeEnemies)if(ACharacter* C=Ptr.Get())
   {
