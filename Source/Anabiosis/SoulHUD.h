@@ -27,6 +27,14 @@ private:
     void TitleAction(int32 Index);
     int32 TestFrame=0;
     void Toggle();
+    void CapturePanel(UWidget* Widget,ULocalPlayer* Local);
+    void SyncPanels(APlayerController* PC);
+    void PauseAction(int32 Index);
+    TWeakObjectPtr<UUserWidget> PausePanel,DemonPanel;
+    TWeakObjectPtr<class UTextBlock> AmmoLine;
+    TMap<FName,TWeakObjectPtr<UUserWidget>> Orders;
+    FKey ReleaseKey;
+    bool Pausing=false,DemonOffer=false;
     void OpenQuest();
     void Answer(bool Accept);
     int32 OfferGoal=0;

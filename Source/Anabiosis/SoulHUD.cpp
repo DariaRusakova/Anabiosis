@@ -1,4 +1,6 @@
 #include "SoulHUD.h"
+#include "Components/TextBlock.h"
+#include "Blueprint/GameViewportSubsystem.h"
 #include "SanctuaryAudio.h"
 #include "VisualPolish/VisualPolish.h"
 #include "SoulLoadingScreen.h"
@@ -104,6 +106,10 @@ void USoulHUD::Attach(APlayerController* PC)
     UI->SetIsFocusable(true);
     UI->SetVisibility(ESlateVisibility::HitTestInvisible);
     UI->AddToViewport(30);
+    if(auto* View=UGameViewportSubsystem::Get(PC->GetWorld()))
+        View->OnWidgetAdded.AddUObject(UI,&USoulHUD::CapturePanel);
+    UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,Found,UUserWidget::StaticClass(),true);
+    for(auto* Panel:Found)UI->CapturePanel(Panel,nullptr);
 }
 #include "InputKeyEventArgs.h"
 #include "UObject/StructOnScope.h"
@@ -229,6 +235,26 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         Text(X-173,Y+263,TEXT("W / S    Выбор       ЛКМ / Enter    Выбрать"),13,Ivory);
         return L;
     }
+    if(Pausing){
+        Box(0,0,W,H,FLinearColor(.012,.003,.012,.8));
+        Frame(X-234,Y-174,468,350,Wine,Bronze);
+        Frame(X-224,Y-164,448,330,Ink,Gold);
+        Frame(X-133,Y-190,266,62,Wine,Gold);
+        Gem(X-98,Y-159,6,Gold);Gem(X+98,Y-159,6,Gold);
+        Text(X-47,Y-177,TEXT("ПАУЗА"),23,Ivory);
+        Text(X-155,Y-99,FString::Printf(TEXT("ЗДОРОВЬЕ   %d / %d"),FMath::CeilToInt(HP),int(MaxHP)),13,Ash);
+        Seal(Coin,X+66,Y-103,2);
+        Text(X+101,Y-100,FString::FromInt(Coins),15,Gold);
+        for(int i=0;i<2;++i){
+            const float T=Y-55+i*74;
+            const bool Focus=Selected==i;
+            Frame(X-172,T,344,56,Focus?Color(0x97383c):Wine,Focus?Gold:Bronze);
+            if(Focus){Gem(X-143,T+28,6,Gold);Gem(X+143,T+28,6,Gold);}
+            Text(X-(i?43:83),T+13,i?TEXT("ВЫЙТИ"):TEXT("ПРОДОЛЖИТЬ"),17,Focus?Ivory:Ash);
+        }
+        Text(X-157,Y+109,TEXT("Esc   Продолжить       W / S   Выбор"),13,Ash);
+        return L;
+    }
     FString Progress;
     if(Goals[0]>0) Progress=FString::Printf(TEXT("Ангелы  %d / %d"),Kills[0],Goals[0]);
     if(Goals[1]>0){
@@ -250,11 +276,64 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 Box(Left,59,14*FMath::Clamp(Trust[I]*10.f/MaxTrust-J,0.f,1.f),9,Tint);
             }
         }
-        if(Active || (Completed && GetWorld()->GetTimeSeconds()<QuestNoticeUntil)){
-            Frame(25,24,340,74,Ink,Bronze);
-            Gem(47,47,6,Gold);
-            Text(64,35,Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):TEXT("ЗАДАНИЕ АНГЕЛА"),12,Gold);
-            Text(43,60,Progress,14,Ivory);
+        float OrderY=24;
+        auto Card=[&](const FString& TitleText,const FString& Detail,FLinearColor Accent){
+            Frame(25,OrderY,348,74,Ink,Bronze);
+            Gem(47,OrderY+23,6,Accent);
+            Text(64,OrderY+11,TitleText,12,Accent);
+            Text(43,OrderY+36,Detail,14,Ivory);
+            OrderY+=82;
+        };
+        if(Active || (Completed && GetWorld()->GetTimeSeconds()<QuestNoticeUntil))
+            Card(Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):TEXT("ЗАДАНИЕ АНГЕЛА"),Progress,Ice);
+        FString Talk;
+        for(FName Key:{FName(TEXT("WBP_DemonTracker_C")),FName(TEXT("WBP_AngelOrders_C")),FName(TEXT("WBP_DemonOrders_C"))}){
+            auto* Panel=Orders.FindRef(Key).Get();
+            if(!Panel || !Panel->IsInViewport() || !Panel->IsVisible())continue;
+            auto* Line=Cast<UTextBlock>(Panel->GetWidgetFromName(TEXT("DemonLine")));
+            if(!Line || !Line->IsVisible())continue;
+            FString Value=Line->GetText().ToString().TrimStartAndEnd();
+            if(Value.IsEmpty())continue;
+            const bool Angel=Key==TEXT("WBP_AngelOrders_C");
+            if(Value.Contains(TEXT("[ E ]")) || Value.Contains(TEXT("[E]"))){
+                Talk=Angel?TEXT("[ E ]   Поговорить с ангелом"):TEXT("[ E ]   Поговорить с демоном");
+                continue;
+            }
+            if(Value.Contains(TEXT("[F]"))){
+                FString Goal,Target;
+                Value.Split(TEXT("[F]"),&Goal,&Target);
+                Target.RemoveFromStart(TEXT(" Взять"));
+                Frame(25,OrderY,348,98,Ink,Bronze);
+                Gem(47,OrderY+23,6,Angel?Ice:Ember);
+                Text(64,OrderY+11,Angel?TEXT("ПОРУЧЕНИЕ АНГЕЛА"):TEXT("ПОРУЧЕНИЕ ДЕМОНА"),12,Angel?Ice:Ember);
+                Text(43,OrderY+38,Goal.TrimStartAndEnd(),12,Ivory);
+                Text(43,OrderY+64,Target.TrimStartAndEnd(),12,Ash);
+                OrderY+=106;
+                Talk=TEXT("[ F ]   Принять поручение");
+                continue;
+            }
+            FString Head,Body;
+            if(Value.Split(TEXT("•"),&Head,&Body) && !Body.TrimStartAndEnd().IsEmpty()){
+                Value=Body.TrimStartAndEnd();
+                Head.TrimStartAndEndInline();
+            }else Head=Angel?TEXT("ЗАДАНИЕ АНГЕЛА"):TEXT("ЗАДАНИЕ ДЕМОНА");
+            if(Key==TEXT("WBP_DemonTracker_C") && Value.Contains(TEXT("ВЫПОЛНЕНО"))){
+                Card(TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"),TEXT("Награда демона получена"),Ember);
+                continue;
+            }
+            Value.ReplaceInline(TEXT("\r"),TEXT(""));
+            Value.ReplaceInline(TEXT("\n"),TEXT("  "));
+            if(Value.Len()<=25)Card(Head,Value,Angel?Ice:Ember);
+            else{
+                Frame(25,OrderY,348,104,Ink,Bronze);
+                Gem(47,OrderY+23,6,Angel?Ice:Ember);
+                Text(64,OrderY+11,Head,12,Angel?Ice:Ember);
+                int32 CutAt=Value.Left(34).Find(TEXT(" "),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+                if(CutAt<1)CutAt=32;
+                Text(43,OrderY+38,Value.Left(CutAt),12,Ivory);
+                Text(43,OrderY+63,Value.Mid(CutAt).TrimStart(),12,Ivory);
+                OrderY+=112;
+            }
         }
         Frame(W-158,25,132,53,Ink,Bronze);
         Seal(Coin,W-145,32,3);
@@ -269,25 +348,34 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             Box(A,H-56,Fill,4,Color(0xff6a4b));
         }
         Medallion(25,H-94,Skull);
-        Frame(W-295,H-94,231,64,Ink,Bronze);
-        if(GunNumber==1 || GunNumber==2)
-        {
-            Text(W-274,H-89,GunNumber==1?TEXT("1    АВТОМАТ"):TEXT("2    ПИСТОЛЕТ"),16,Gold);
-            Text(W-274,H-59,GunNumber==1?TEXT("ВЕСПЕР"):TEXT("АРГЕНТ"),12,Ivory);
+        const bool Ballistic=GunNumber==1 || GunNumber==2;
+        Frame(W-337,H-111,286,81,Ink,Bronze);
+        const FLinearColor Tint=Ballistic?Gold:Slot?Ice:Ember;
+        const FString Weapon=Ballistic?(GunNumber==1?TEXT("АВТОМАТ"):TEXT("ПИСТОЛЕТ")):Names[Slot];
+        Text(W-318,H-101,FString::Printf(TEXT("%d    %s"),GunNumber,*Weapon),15,Tint);
+        const FString Count=AmmoLine.IsValid()?AmmoLine->GetText().ToString():FString();
+        const bool Empty=Count.StartsWith(TEXT("0 /"));
+        Text(W-318,H-68,Count,16,Empty?Ember:Ivory);
+        if(Empty)Text(W-190,H-65,TEXT("[ R ]"),13,Gold);
+        else if(Ballistic)Text(W-194,H-64,GunNumber==1?TEXT("ВЕСПЕР"):TEXT("АРГЕНТ"),11,Ash);
+        else{
+            Text(W-163,H-99,FString::Printf(TEXT("УР. %d"),Levels[Slot]),11,Ash);
+            for(int j=0;j<3;j++) Gem(W-186+j*19,H-55,6,j<Levels[Slot]?Gold:Wine);
         }
-        else
-        {
-        Text(W-274,H-89,FString::Printf(TEXT("%d    %s"),Slot+3,Names[Slot]),16,Slot?Ice:Ember);
-        Text(W-274,H-59,FString::Printf(TEXT("УР. %d / 3"),Levels[Slot]),12,Ivory);
-        for(int j=0;j<3;j++) Gem(W-174+j*25,H-49,7,j<Levels[Slot]?Gold:Wine);
-        Medallion(W-88,H-94,Slot?Water:Fire);
-        }
+        if(Ballistic){
+            Frame(W-100,H-102,72,63,Coal,Gold);
+            for(int i=0;i<(GunNumber==1?3:1);i++){
+                const float A=W-69+(GunNumber==1?(i-1)*15:0);
+                Box(A,H-77,10,18,Gold);Box(A+2,H-83,6,6,Ivory);Box(A,H-57,10,3,Bronze);
+            }
+        }else Medallion(W-94,H-102,Slot?Water:Fire);
         if(!Offer){
             Box(X-2,Y-2,5,5,Coal);Box(X-1,Y-1,3,3,Ivory);
             Frame(X-156,H-81,312,44,Ink,Near?Gold:Bronze);
             Gem(X-138,H-59,5,Gold);Gem(X+138,H-59,5,Gold);
             FString Prompt=Near?TEXT("[ B ]   Открыть лавку"):Shop.IsValid()?FString::Printf(TEXT("Лавка   •   %.0f м"),Distance/100):TEXT("Исследуйте острова");
             if(Giver.IsValid() && GiverDistance<=300 && !Active && !Completed)Prompt=TEXT("[ E ]   Поговорить с ангелом");
+            if(!Talk.IsEmpty())Prompt=Talk;
             if(Hub.IsValid() && Hub->Gate.IsValid())
             {
                 const bool Done=Hub->Installed==Hub->StageCount;
@@ -311,7 +399,11 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 else if(FVector::Dist(Player->GetActorLocation(),Target->GetActorLocation())<340)
                     Prompt=TEXT("[ F ]   Выйти из анабиоза");
             }
-            Text(X-120,H-70,NoticeTime>0?Notice:Prompt,13,Ivory);
+            if(NoticeTime>0){
+                Frame(X-156,H-130,312,40,Ink,Bronze);
+                Text(X-120,H-121,Notice,13,Gold);
+            }
+            Text(X-120,H-70,Prompt,13,Ivory);
         }
         return L;
     }
@@ -334,19 +426,26 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 Box(cx+(side<0?-8-w:4+w),cy-5+6*j,4,3,Ivory);
             }
         };
-        Wings(X+66,Y+18);
-        Text(X+104,Y,TEXT("ЗАДАНИЕ АНГЕЛА"),20,Ivory);
+        auto Label=[this](FName Id,const FString& Fallback){
+            if(DemonOffer && DemonPanel.IsValid())
+                if(auto* Line=Cast<UTextBlock>(DemonPanel->GetWidgetFromName(Id)))return Line->GetText().ToString();
+            return Fallback;
+        };
+        if(DemonOffer)Seal(Fire,X+47,Y,3);
+        else Wings(X+66,Y+18);
+        Text(X+104,Y,Label(TEXT("ContractTitle"),TEXT("ЗАДАНИЕ АНГЕЛА")),20,Ivory);
         Text(X+543,Y+17,TEXT("ПЕРВЫЙ ДОГОВОР"),13,Gold);
-        Text(X+36,Y+72,TEXT("«Останови демонов. Взамен я дарую тебе второй прыжок»."),15,Ivory);
+        Text(X+36,Y+72,Label(TEXT("ContractSpeech"),TEXT("«Останови демонов. Взамен я дарую тебе второй прыжок».")),15,Ivory);
         Frame(X+28,Y+116,704,103,Wine,Gold);
         Medallion(X+49,Y+136,Skull);
         Text(X+134,Y+132,TEXT("ЦЕЛЬ"),12,Gold);
-        Text(X+134,Y+159,FString::Printf(TEXT("Победить %d демонов"),OfferGoal),19,Ivory);
+        Text(X+134,Y+159,Label(TEXT("DemonGoalText"),FString::Printf(TEXT("Победить %d демонов"),OfferGoal)),19,Ivory);
         Frame(X+28,Y+234,704,113,Color(0x30222e),Bronze);
-        Wings(X+80,Y+289);
+        if(DemonOffer)Seal(Fire,X+61,Y+269,3);
+        else Wings(X+80,Y+289);
         Text(X+134,Y+247,TEXT("НАГРАДА"),12,Gold);
-        Text(X+134,Y+273,Reward,15,Ivory);
-        Text(X+134,Y+308,TEXT("+10 монет за каждого зачтённого демона"),13,Ash);
+        Text(X+134,Y+273,Label(TEXT("DemonRewardText"),Reward),15,Ivory);
+        Text(X+134,Y+308,Label(TEXT("DCoinText"),TEXT("+10 монет за каждого зачтённого демона")),13,Ash);
         Text(X+36,Y+360,TEXT("Выбор   A / D        Подтвердить   Enter        Отмена   Esc"),12,Ash);
         for(int i=0;i<2;i++){
             const float Left=X+35+i*355;
@@ -394,6 +493,10 @@ int32 USoulHUD::HitButton(FVector2D P) const
             if(FMath::Abs(P.X)<=178 && P.Y>=27+i*80 && P.Y<=89+i*80)return i;
         return -1;
     }
+    if(Pausing){
+        for(int i=0;i<2;i++)if(FMath::Abs(P.X)<=172 && P.Y>=-55+i*74 && P.Y<=1+i*74)return i;
+        return -1;
+    }
     P+=FVector2D(380,232);
     if(Offer){
         if(P.Y>=395 && P.Y<=444){
@@ -423,7 +526,8 @@ FReply USoulHUD::NativeOnMouseButtonDown(const FGeometry& G,const FPointerEvent&
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
     if(Title && i<0)return FReply::Unhandled();
     if(E.GetEffectingButton()==EKeys::LeftMouseButton){
-        if(Title && i>=0)TitleAction(i);
+        if(Pausing && i>=0)PauseAction(i);
+        else if(Title && i>=0)TitleAction(i);
         else if(Offer && i>=0)Answer(i==0);
         else if(i==2)Toggle();
         else if(i>=0 && Lock(i).IsEmpty())Buy(i);
@@ -439,6 +543,12 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
     if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab ||
        (Offer && (K==EKeys::A || K==EKeys::D || K==EKeys::Left || K==EKeys::Right)))
         USanctuaryAudio::Play(GetWorld(),TEXT("Hover"),.26f);
+    if(Pausing){
+        if(K==EKeys::Enter || K==EKeys::SpaceBar)PauseAction(Selected);
+        else if(K==EKeys::Escape)PauseAction(0);
+        else if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab)Selected=1-Selected;
+        return FReply::Handled();
+    }
     if(Title){
         if(K==EKeys::Enter || K==EKeys::SpaceBar)TitleAction(Selected);
         else if(K==EKeys::Escape)TitleAction(ConfirmExit?0:1);
@@ -446,7 +556,7 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
         return FReply::Handled();
     }
     if(Offer){
-        if(K==EKeys::Escape)Answer(false);
+        if(K==EKeys::Escape || K==EKeys::N)Answer(false);
         else if(K==EKeys::Enter)Answer(Selected==0);
         else if(K==EKeys::A || K==EKeys::Left)Selected=0;
         else if(K==EKeys::D || K==EKeys::Right)Selected=1;
@@ -457,6 +567,72 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
     else if(K==EKeys::Enter)Buy(Selected);
     else if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab)Selected=1-Selected;
     return FReply::Handled();
+}
+void USoulHUD::CapturePanel(UWidget* Widget,ULocalPlayer* Local)
+{
+    auto* Panel=Cast<UUserWidget>(Widget);
+    if(!Panel || Panel==this || Panel->GetWorld()!=GetWorld() ||
+        (Local && Local!=GetOwningLocalPlayer()) ||
+        (Panel->GetOwningPlayer() && Panel->GetOwningPlayer()!=GetOwningPlayer()))return;
+    const FName Kind=Panel->GetClass()->GetFName();
+    if(Kind==TEXT("WBP_Ammo_C")){
+        // The same canvas owns hit markers and damage arcs. Only replace the counter.
+        if(auto* Counter=Cast<UTextBlock>(Panel->GetWidgetFromName(TEXT("AmmoLine")))){
+            AmmoLine=Counter;
+            Counter->SetRenderOpacity(0);
+            if(auto* Plate=Panel->GetWidgetFromName(TEXT("AmmoBacking")))Plate->SetRenderOpacity(0);
+        }
+        return;
+    }
+    if(Kind==TEXT("WBP_Pause_C")){
+        if(!Panel->GetWidgetFromName(TEXT("ResumeButton")) || !Panel->GetWidgetFromName(TEXT("ExitButton")))return;
+        PausePanel=Panel;
+        Panel->SetVisibility(ESlateVisibility::HitTestInvisible);
+    }
+    else if(Kind==TEXT("WBP_DemonOffer_C")) DemonPanel=Panel;
+    else if(Kind==TEXT("WBP_DemonTracker_C") || Kind==TEXT("WBP_AngelOrders_C") || Kind==TEXT("WBP_DemonOrders_C")){
+        Orders.Add(Kind,Panel);
+    }
+    else return;
+    Panel->SetRenderOpacity(0);
+}
+void USoulHUD::SyncPanels(APlayerController* PC)
+{
+    if(ReleaseKey.IsValid()){
+        PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,ReleaseKey,IE_Released,FPlatformTime::Cycles64()));
+        ReleaseKey=FKey();
+    }
+    if(PausePanel.IsValid() && !PausePanel->IsInViewport())PausePanel.Reset();
+    const bool Pause=PausePanel.IsValid() && PausePanel->IsVisible();
+    const bool Demon=!Pause && DemonPanel.IsValid() && DemonPanel->IsInViewport() && DemonPanel->IsVisible();
+    if(Pause==Pausing && Demon==DemonOffer)return;
+    if(Open && !Pausing && !DemonOffer)return;
+    Pausing=Pause;
+    DemonOffer=Demon;
+    Open=Pause || Demon;
+    Offer=Demon;
+    if(Open){
+        Selected=0;
+        if(auto* C=Cast<AElementalFirstPersonCharacter>(Player.Get()))C->ElementalWeapons->CancelForMenu();
+        PC->bShowMouseCursor=true;
+        SetVisibility(ESlateVisibility::Visible);
+        PC->SetInputMode(FInputModeGameAndUI().SetWidgetToFocus(TakeWidget()).SetHideCursorDuringCapture(false));
+        SetKeyboardFocus();
+        USanctuaryAudio::Play(GetWorld(),TEXT("Accept"),.43f);
+    }else{
+        SetVisibility(ESlateVisibility::HitTestInvisible);
+        PC->bShowMouseCursor=false;
+        PC->SetInputMode(FInputModeGameOnly());
+    }
+}
+void USoulHUD::PauseAction(int32 Index)
+{
+    auto* Panel=PausePanel.Get();
+    if(!Panel)return;
+    if(auto* Button=Cast<UButton>(Panel->GetWidgetFromName(Index?TEXT("ExitButton"):TEXT("ResumeButton")))){
+        USanctuaryAudio::Play(GetWorld(),Index?TEXT("Back"):TEXT("Accept"),.45f);
+        Button->OnClicked.Broadcast();
+    }
 }
 void USoulHUD::OpenQuest()
 {
@@ -491,6 +667,14 @@ void USoulHUD::OpenQuest()
 void USoulHUD::Answer(bool Accept)
 {
     if(!Offer || !Open)return;
+    if(DemonOffer){
+        if(ReleaseKey.IsValid())return;
+        // The contract Blueprint consumes Enter/N on its next tick.
+        ReleaseKey=Accept?EKeys::Enter:EKeys::N;
+        GetOwningPlayer()->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,ReleaseKey,IE_Pressed,FPlatformTime::Cycles64()));
+        USanctuaryAudio::Play(GetWorld(),Accept?TEXT("Accept"):TEXT("Back"),.44f);
+        return;
+    }
     if(auto* PC=GetOwningPlayer())
         if(auto* H=PC->GetHUD())H->NotifyHitBoxClick(Accept && Giver.IsValid()?TEXT("Yes"):TEXT("No"));
     Offer=false;
@@ -524,7 +708,7 @@ void USoulHUD::Toggle()
 FString USoulHUD::Lock(int32 I) const
 {
     if(Levels[I]>=3)return TEXT("Максимальный уровень");
-    if(!Completed)return TEXT("Завершите задание");
+    if(!Completed)return TEXT("Пройдите квест ангела");
     if(Coins<Cost(Levels[I]))return FString::Printf(TEXT("Не хватает %d мон."),Cost(Levels[I])-Coins);
     return {};
 }
@@ -544,7 +728,8 @@ void USoulHUD::NativeDestruct()
         FSlateApplication::Get().UnregisterInputPreProcessor(MenuPointer);
         MenuPointer.Reset();
     }
-    if(Open && !Title)Toggle();
+    if(auto* View=UGameViewportSubsystem::Get(GetWorld()))View->OnWidgetAdded.RemoveAll(this);
+    if(Open && !Title && !DemonOffer && !Pausing)Toggle();
     if(auto* PC=GetOwningPlayer())if(auto* H=PC->GetHUD()) H->bShowHUD=true;
     Super::NativeDestruct();
 }
@@ -619,6 +804,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
     GunNumber=Pawn->ElementalWeapons->CurrentGun();
     Slot=Pawn->ElementalWeapons->EquippedSlot();
     HP=Pawn->SoulHealth;
+    SyncPanels(PC);
     NoticeTime-=DT;
     Distance=Shop.IsValid()?FVector::Distance(Pawn->GetActorLocation(),Shop->GetActorLocation()):MAX_flt;
     Near=Distance<=315;
@@ -675,6 +861,40 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         if(!Offer && Near && PC->WasInputKeyJustPressed(EKeys::B)) Toggle();
     }
 #if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("PanelReview"))){
+        ++TestFrame;
+        auto Key=[PC](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,K,Down?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));};
+        auto Click=[this,&G](double X,double Y){
+            const auto P=G.LocalToAbsolute(G.GetLocalSize()*.5+FVector2D(X,Y)*UiScale(G.GetLocalSize()));
+            NativeOnMouseButtonDown(G,FPointerEvent(0,P,P,TSet<FKey>{EKeys::LeftMouseButton},EKeys::LeftMouseButton,0,FModifierKeysState()));
+        };
+        if(TestFrame==9){
+            Pawn->GetCharacterMovement()->DisableMovement();
+            Pawn->SetCanBeDamaged(false);
+            Pawn->SetActorLocation(FVector(510,-1230,104));
+        }
+        if(TestFrame==20 || TestFrame==22 || TestFrame==39 || TestFrame==41)Key(EKeys::E,TestFrame==20 || TestFrame==39);
+        if(TestFrame==32)NativeOnKeyDown(G,FKeyEvent(EKeys::Escape,FModifierKeysState(),0,false,0,0));
+        if(TestFrame==37)UE_LOG(LogTemp,Display,TEXT("PANEL decline=%d"),!Open && !DemonOffer);
+        if(TestFrame==44)Click(-180,186);
+        if(TestFrame==50 || TestFrame==52)Key(EKeys::Escape,TestFrame==50);
+        if(TestFrame==62)Click(0,-25);
+        if(TestFrame==65)UE_LOG(LogTemp,Display,TEXT("PANEL resume=%d"),!Open && !UGameplayStatics::IsGamePaused(this));
+        if(TestFrame>=66 && TestFrame<86){
+            auto* HUD=PC->GetHUD();
+            if(UFunction* Fn=HUD->FindFunction(TEXT("ReportAngelKill"))){
+                FStructOnScope Args(Fn);
+                HUD->ProcessEvent(Fn,Args.GetStructMemory());
+            }
+        }
+        if(TestFrame==7 || TestFrame==16 || TestFrame==30 || TestFrame==48 || TestFrame==60 || TestFrame==92){
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Panel%d.png"),TestFrame),true,false);
+            UE_LOG(LogTemp,Display,TEXT("PANEL frame=%d pause=%d offer=%d progress=%d coins=%d"),TestFrame,Pausing,DemonOffer,Kills[0],Coins);
+        }
+        if(TestFrame==96 || TestFrame==98)Key(EKeys::F,TestFrame==96);
+        if(TestFrame==104)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Panel104.png"),true,false);
+        if(TestFrame==110)PC->ConsoleCommand(TEXT("quit"));
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("DirectHUDTest")) && ++TestFrame==24){
         TArray<UUserWidget*> Widgets;
         UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,Widgets,StaticClass(),true);
