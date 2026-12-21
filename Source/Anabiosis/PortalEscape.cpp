@@ -103,6 +103,17 @@ bool UPortalEnemyLibrary::PortalIgnoresPlayer(bool ReputationIgnores, const AAct
     return ReputationIgnores && (!Enemy || !Enemy->ActorHasTag(RaiderTag));
 }
 
+void UPortalEnemyLibrary::InitializeEnemyHealth(UActorComponent* HealthComponent)
+{
+    auto* Enemy = HealthComponent ? Cast<APawn>(HealthComponent->GetOwner()) : nullptr;
+    if (!Enemy || Enemy->IsPlayerControlled() || !FindFProperty<FIntProperty>(Enemy->GetClass(), TEXT("CoinDrop"))) return;
+    const auto* Health = FindFProperty<FNumericProperty>(Enemy->GetClass(), TEXT("Health"));
+    auto* Maximum = FindFProperty<FNumericProperty>(HealthComponent->GetClass(), TEXT("MaxHealth"));
+    if (!Health || !Maximum || !Health->IsFloatingPoint() || !Maximum->IsFloatingPoint()) return;
+    const double Value = Health->GetFloatingPointPropertyValue(Health->ContainerPtrToValuePtr<void>(Enemy));
+    Maximum->SetFloatingPointPropertyValue(Maximum->ContainerPtrToValuePtr<void>(HealthComponent), FMath::Max(1.0, Value));
+}
+
 APortalFragment::APortalFragment()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -398,6 +409,8 @@ void UPortalRaidComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
                 Max->SetFloatingPointPropertyValue(Value, Base * BossHealthMultiplier);
                 Current->SetFloatingPointPropertyValue(Current->ContainerPtrToValuePtr<void>(HP), Base * BossHealthMultiplier);
                 Pawn->Tags.AddUnique(BossTag);
+                if (auto* CoinDrop = FindFProperty<FIntProperty>(Pawn->GetClass(), TEXT("CoinDrop")))
+                    CoinDrop->SetPropertyValue_InContainer(Pawn, BossCoinDrop);
                 Pawn->SetOwner(GetOwner());
                 UE_LOG(LogTemp, Display, TEXT("Portal boss %s HP %.0f -> %.0f scale %.2f position %s"),
                     *Pawn->GetName(), Base, Base * BossHealthMultiplier, Pawn->GetActorScale3D().Z, *Pawn->GetActorLocation().ToString());
@@ -460,7 +473,7 @@ void APortalObjective::BeginPlay()
         if (Fragment && !Fragment->FragmentId.IsNone()) Ids.Add(Fragment->FragmentId);
     bValid = Fragments.Num() == 3 && Ids.Num() == 3 && SocketOffsets.Num() == 3 && Raid->Validate();
     for (const auto& Fragment : Fragments)
-        if (!Fragment || Fragment->GuardClasses.Num() != 2 || Fragment->GuardOffsets.Num() != 2 ||
+        if (!Fragment || Fragment->GuardClasses.IsEmpty() || Fragment->GuardClasses.Num() != Fragment->GuardOffsets.Num() ||
             Fragment->GuardClasses.ContainsByPredicate([](TSubclassOf<APawn> Class){ return !Class; }))
             bValid = false;
     if (!bValid) UE_LOG(LogTemp, Error, TEXT("%s has invalid portal configuration"), *GetName());
@@ -581,15 +594,22 @@ void APortalObjective::Tick(float DeltaSeconds)
                     UGameplayStatics::ApplyDamage(*It, Before * .25, Player->GetController(), Player, UDamageType::StaticClass());
                     if (Dead(*It) || Read() >= Before) { Finish(false,TEXT("boss health")); return; }
                     const float PlayerBefore = Player->SoulHealth;
-                    UGameplayStatics::ApplyDamage(Player, 30.f, It->GetController(), *It, UDamageType::StaticClass());
+                    UGameplayStatics::ApplyDamage(Player, 25.f, It->GetController(), *It, UDamageType::StaticClass());
                     const float Lost = PlayerBefore - Player->SoulHealth;
-                    if (!FMath::IsNearlyEqual(Lost, 30.f * Raid->BossDamageMultiplier, .01f))
+                    if (!FMath::IsNearlyEqual(Lost, 25.f * Raid->BossDamageMultiplier, .01f))
                     { Finish(false,TEXT("boss outgoing damage")); return; }
-                    UE_LOG(LogTemp, Display, TEXT("PORTAL_BOSS player lost %.1f HP for 30 base damage"), Lost);
+                    UE_LOG(LogTemp, Display, TEXT("PORTAL_BOSS player lost %.1f HP for 25 base damage"), Lost);
                     bSmokeBossVerified = true;
                     UE_LOG(LogTemp, Display, TEXT("PORTAL_BOSS PASS retry HP %.0f -> %.0f damage x%.2f"), Before, Read(), Raid->BossDamageMultiplier);
                 }
+                const int32 BeforeCoins = GetWorld()->GetSubsystem<USoulEconomy>()->Balance();
                 UGameplayStatics::ApplyDamage(*It, 5000, Player->GetController(), Player, UDamageType::StaticClass());
+                if (bBoss)
+                {
+                    const int32 Earned = GetWorld()->GetSubsystem<USoulEconomy>()->Balance() - BeforeCoins;
+                    if (Earned != Raid->BossCoinDrop) { Finish(false,TEXT("boss reward")); return; }
+                    UE_LOG(LogTemp, Display, TEXT("PORTAL_BOSS PASS reward %d"), Earned);
+                }
             }
     }
 #endif

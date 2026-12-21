@@ -22,9 +22,9 @@
 AElementalFirstPersonCharacter::AElementalFirstPersonCharacter()
 {
     ShopProducts.SetNum(4);
-    ShopProducts[0].Tiers = {{30,125},{60,150},{100,175}};
-    ShopProducts[1].Tiers = {{40,1},{80,2},{120,3}};
-    ShopProducts[2].Tiers = {{30,10},{70,20}};
+    ShopProducts[0].Tiers = {{30,125},{50,150},{90,175}};
+    ShopProducts[1].Tiers = {{40,1},{70,2},{100,3}};
+    ShopProducts[2].Tiers = {{30,10},{60,20}};
     ShopProducts[3] = ShopProducts[2];
     static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Face(TEXT("/Game/VisualPolish/Eclipse/SM_PilgrimMask"));

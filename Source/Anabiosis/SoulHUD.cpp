@@ -566,7 +566,7 @@ void USoulHUD::OpenQuest()
         if(!Flag || !Flag->GetPropertyValue_InContainer(H))return;
         OfferGoal=Goals[1];
         if(auto* Goal=FindFProperty<FIntProperty>(Def->GetClass(),TEXT("DemonGoal"))) OfferGoal=Goal->GetPropertyValue_InContainer(Def);
-        Reward=TEXT("Двойной прыжок и 25 репутации ангелов");
+        Reward=TEXT("Двойной прыжок и 250 репутации ангелов");
         if(auto* Label=FindFProperty<FStrProperty>(Def->GetClass(),TEXT("RewardText")))Reward=Label->GetPropertyValue_InContainer(Def);
         if(auto* Label=FindFProperty<FTextProperty>(Def->GetClass(),TEXT("RewardText")))Reward=Label->GetPropertyValue_InContainer(Def).ToString();
         Offer=true;
@@ -988,7 +988,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 Check(Enemy!=nullptr,TEXT("team flying enemy spawns"));
                 if(Enemy)UGameplayStatics::ApplyDamage(Enemy,5000,PC,Pawn,nullptr);
             }
-            Check(Wallet->Balance()==Before+40,TEXT("team flying rewards"));
+            Check(Wallet->Balance()==Before+60,TEXT("team flying rewards"));
             Key(EKeys::Escape,true);
             ++TestFrame;
         }else if(TestFrame==21){
@@ -1153,7 +1153,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             auto Press=[this,&G](FKey K){NativeOnKeyDown(G,FKeyEvent(K,FModifierKeysState(),0,false,0,0));};
             Selected=0;
             Press(EKeys::Enter);Press(EKeys::Enter);Press(EKeys::Enter);Press(EKeys::Down);Press(EKeys::Enter);
-            UE_LOG(LogTemp,Display,TEXT("SHOP buy %d"),Pawn->Protection[0]==20 && Pawn->Protection[1]==10 && Coins==70);
+            UE_LOG(LogTemp,Display,TEXT("SHOP buy %d"),Pawn->Protection[0]==20 && Pawn->Protection[1]==10 && Coins==80);
         }
         if(TestFrame==92)Shot(TEXT("ShopBought.png"));
         if(TestFrame==95 && Open)NativeOnKeyDown(G,FKeyEvent(EKeys::Escape,FModifierKeysState(),0,false,0,0));
@@ -1201,13 +1201,22 @@ void USoulHUD::RunEconomySmoke(const FGeometry& Geometry, AElementalFirstPersonC
         Pawn.GetCharacterMovement()->DisableMovement();
         Pawn.SetActorLocation(Store);
         if(!Check(Economy->Balance()==0 && !Active && !Completed,TEXT("fresh run"))) return;
+        if(!Check(!Economy->TryPurchase(Pawn,1,false,true,Pawn.GetActorLocation()).IsEmpty() &&
+            Economy->Balance()==0,TEXT("insufficient funds"))) return;
         {
             const TCHAR* EnemyNames[]={TEXT("DemonNormal"),TEXT("DemonFast"),TEXT("AngelNormal"),TEXT("AngelFlying")};
             for(int32 Index=0;Index<4;++Index){
                 auto* Enemy=SpawnEnemy(EnemyNames[Index],FVector(300+75*Index,-800,125));
                 if(!Check(Enemy!=nullptr,TEXT("enemy class")))return;
+                const float ExpectedHealth[]={100,60,150,80};
+                double ActualHealth=-1;
+                for(auto* Component:Enemy->GetComponents())
+                    if(Component->GetClass()->GetName()==TEXT("BPC_Health_C"))
+                        if(auto* Property=FindFProperty<FNumericProperty>(Component->GetClass(),TEXT("CurrentHealth")))
+                            ActualHealth=Property->GetFloatingPointPropertyValue(Property->ContainerPtrToValuePtr<void>(Component));
+                if(!Check(FMath::IsNearlyEqual(ActualHealth,double(ExpectedHealth[Index])),TEXT("configured enemy health")))return;
                 UGameplayStatics::ApplyDamage(Enemy,5000,PC,&Pawn,nullptr);
-                const int32 Totals[]={10,25,37,57};
+                const int32 Totals[]={20,45,67,97};
                 if(!Check(Economy->Balance()==Totals[Index],TEXT("immediate reward at distance")))return;
                 if(IsValid(Enemy))USoulLootLibrary::DropEnemyCoins(Enemy);
                 if(!Check(Economy->Balance()==Totals[Index],TEXT("no duplicate reward")))return;
@@ -1217,7 +1226,7 @@ void USoulHUD::RunEconomySmoke(const FGeometry& Geometry, AElementalFirstPersonC
             auto* Zero=SpawnEnemy(TEXT("AngelNormal"),FVector(640,-800,125));
             if(!Check(SetReward(Zero,0),TEXT("instance coin override")))return;
             UGameplayStatics::ApplyDamage(Zero,5000,PC,&Pawn,nullptr);
-            if(!Check(Economy->Balance()==57 && Economy->Collected()==57,TEXT("four instant rewards, no duplicate, removal or zero payout")))return;
+            if(!Check(Economy->Balance()==97 && Economy->Collected()==97,TEXT("four instant rewards, no duplicate, removal or zero payout")))return;
         }
         EconomySmokeTime=Now+.5;
         ++TestFrame;
@@ -1225,14 +1234,11 @@ void USoulHUD::RunEconomySmoke(const FGeometry& Geometry, AElementalFirstPersonC
     case 1:
     {
         if(Now<EconomySmokeTime)return;
-        if(!Check(Economy->Balance()==57,TEXT("balance stays 57 without moving")))return;
+        if(!Check(Economy->Balance()==97,TEXT("balance stays 97 without moving")))return;
         Pawn.SoulHealth=60;
         Toggle();
         Press(EKeys::Enter);
-        if(!Check(Economy->Balance()==27 && Pawn.SoulHealth==85 && Pawn.MaxSoulHealth==125,TEXT("maximum HP purchase")))return;
-        Press(EKeys::Down);
-        Press(EKeys::Enter);
-        if(!Check(Economy->Balance()==27,TEXT("insufficient funds")))return;
+        if(!Check(Economy->Balance()==67 && Pawn.SoulHealth==85 && Pawn.MaxSoulHealth==125,TEXT("maximum HP purchase")))return;
         const FVector2D TabPosition=Geometry.LocalToAbsolute(Geometry.GetLocalSize()*.5+
             FVector2D(ShopTabX+ShopTabSpacing+8-380,ShopTabY+8-232)*UiScale(Geometry.GetLocalSize()));
         NativeOnMouseButtonDown(Geometry,FPointerEvent(0,TabPosition,TabPosition,TSet<FKey>{EKeys::LeftMouseButton},EKeys::LeftMouseButton,0,FModifierKeysState()));
@@ -1244,7 +1250,7 @@ void USoulHUD::RunEconomySmoke(const FGeometry& Geometry, AElementalFirstPersonC
             auto* Enemy=SpawnEnemy(TEXT("DemonNormal"),FVector(300,-800,125));
             if(!Check(SetReward(Enemy,15),TEXT("override normal demon to 15")))return;
             UGameplayStatics::ApplyDamage(Enemy,5000,PC,&Pawn,nullptr);
-            if(!Check(Economy->Balance()==42,TEXT("instant override payout")))return;
+            if(!Check(Economy->Balance()==82,TEXT("instant override payout")))return;
         }
         EconomySmokeTime=Now+.5;
         ++TestFrame;
@@ -1255,7 +1261,7 @@ void USoulHUD::RunEconomySmoke(const FGeometry& Geometry, AElementalFirstPersonC
         Toggle();
         Selected=1;
         Press(EKeys::Enter);
-        if(!Check(Economy->Balance()==2,TEXT("regeneration purchase")))return;
+        if(!Check(Economy->Balance()==42,TEXT("regeneration purchase")))return;
         Toggle();
         Pawn.SetActorLocation(Store+FVector(0,0,3500));
         UGameplayStatics::ApplyDamage(&Pawn,10,PC,&Pawn,nullptr);
@@ -1273,7 +1279,7 @@ void USoulHUD::RunEconomySmoke(const FGeometry& Geometry, AElementalFirstPersonC
         UE_LOG(LogTemp,Display,TEXT("ECONOMY_SMOKE health after regeneration %.3f/%.3f"),Pawn.SoulHealth,Pawn.MaxSoulHealth);
         if(!Check(FMath::IsNearlyEqual(Pawn.SoulHealth,85.f,.6f),TEXT("ten seconds of regeneration")))return;
         Pawn.ReturnToHub();
-        Check(Pawn.SoulHealth==125 && Economy->Balance()==2,TEXT("respawn retains upgrades and coins"));
+        Check(Pawn.SoulHealth==125 && Economy->Balance()==42,TEXT("respawn retains upgrades and coins"));
         PC->ConsoleCommand(TEXT("quit"));
         ++TestFrame;
         break;

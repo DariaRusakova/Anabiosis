@@ -21,6 +21,8 @@ class UPortalEnemyLibrary : public UBlueprintFunctionLibrary
 public:
     UFUNCTION(BlueprintPure, meta=(DefaultToSelf="Enemy", HidePin="Enemy"))
     static bool PortalIgnoresPlayer(bool ReputationIgnores, const AActor* Enemy);
+    UFUNCTION(BlueprintCallable, Category="Combat", meta=(DefaultToSelf="HealthComponent", HidePin="HealthComponent"))
+    static void InitializeEnemyHealth(UActorComponent* HealthComponent);
 };
 
 UENUM()
@@ -82,6 +84,8 @@ public:
     float BossHealthMultiplier = 8.f;
     UPROPERTY(EditAnywhere, Category="Boss", meta=(ClampMin="1"))
     float BossDamageMultiplier = 1.2f;
+    UPROPERTY(EditAnywhere, Category="Boss", meta=(ClampMin="0"))
+    int32 BossCoinDrop = 300;
     static float DamageMultiplier(const AActor* Causer);
     UPROPERTY(EditAnywhere) TArray<FPortalRaid> Raids;
     // Each point is a world-space position with a tag matching SpawnGroup.

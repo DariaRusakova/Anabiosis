@@ -95,9 +95,9 @@ for index, offset in enumerate(portal.get_editor_property("socket_offsets")):
 
 fragments = []
 for key, name, x, y, guards, material, yaw in (
-    ("Light", "Свет", -8500, 1750, [angel, flying], "M_HolySparks", 0),
-    ("Ash", "Пепел", 8500, 1750, [demon, fast], "M_Embers", 180),
-    ("Rift", "Разлом", 1650, 1780, [demon, demon], "M_Flame", -90),
+    ("Light", "Свет", -8500, 1750, [angel, flying, angel], "M_HolySparks", 0),
+    ("Ash", "Пепел", 8500, 1750, [demon, fast, demon], "M_Embers", 180),
+    ("Rift", "Разлом", 1650, 1780, [demon, demon, fast], "M_Flame", -90),
 ):
     position = floor(x, y, 105)
     fragment = place(unreal.PortalFragment, "Escape_Fragment_" + key, position)
@@ -109,6 +109,7 @@ for key, name, x, y, guards, material, yaw in (
     fragment.set_editor_property("guard_offsets", [
         unreal.MathLibrary.inverse_transform_location(transform, floor(x - 285, y + 240, 106)),
         unreal.MathLibrary.inverse_transform_location(transform, floor(x + 285, y + 240, 106)),
+        unreal.MathLibrary.inverse_transform_location(transform, floor(x, y - 280, 106)),
     ])
     fragment.get_editor_property("mesh").set_material(0, unreal.load_asset("/Game/VisualPolish/" + material))
     fragments.append(fragment)
@@ -133,9 +134,9 @@ def group(cls, count, delay, side):
 
 raids = []
 for groups in (
-    [group(demon, 2, 0, "East"), group(fast, 1, 4, "South")],
-    [group(angel, 2, 0, "West"), group(flying, 1, 4, "West"), group(fast, 1, 4, "East")],
-    [group(demon, 2, 0, "East"), group(angel, 2, 0, "West"), group(flying, 1, 4, "West"), group(fast, 1, 4, "South")],
+    [group(demon, 3, 0, "East"), group(fast, 2, 4, "South")],
+    [group(angel, 3, 0, "West"), group(flying, 2, 4, "West"), group(fast, 2, 4, "East")],
+    [group(demon, 3, 0, "East"), group(angel, 3, 0, "West"), group(flying, 2, 4, "West"), group(fast, 1, 4, "South")],
 ):
     raid = unreal.PortalRaid()
     raid.set_editor_property("warning_seconds", 3.0)

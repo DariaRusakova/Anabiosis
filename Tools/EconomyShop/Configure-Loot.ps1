@@ -43,12 +43,14 @@ if ($Graph.nodes.title -notcontains 'DropEnemyCoins') {
     }
 }
 $Rewards = [ordered]@{
-    '/Game/Enemy/BP_EnemyDemon'=10
-    '/Game/Enemy/BP_EnemyAngel'=12
-    '/Game/VisualPolish/BP_EnemyDemonNormal'=10
-    '/Game/VisualPolish/BP_EnemyDemonFast'=15
-    '/Game/VisualPolish/BP_EnemyAngelNormal'=12
-    '/Game/VisualPolish/BP_EnemyAngelFlying'=20
+    '/Game/Enemy/BP_EnemyDemon'=20
+    '/Game/Enemy/BP_EnemyAngel'=22
+    '/Game/VisualPolish/BP_EnemyDemonNormal'=20
+    '/Game/VisualPolish/BP_EnemyDemonFast'=25
+    '/Game/VisualPolish/BP_EnemyAngelNormal'=22
+    '/Game/VisualPolish/BP_EnemyAngelFlying'=30
+    '/Game/Enemy/BP_FlyingAngel'=30
+    '/Game/Enemy/BP_FlyingDemon'=30
 }
 foreach ($Asset in $Rewards.Keys) {
     $Report = Get-BlueprintReport $Asset
