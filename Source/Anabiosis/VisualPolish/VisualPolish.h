@@ -119,6 +119,8 @@ private:
   TWeakObjectPtr<class UPointLightComponent> Glow;
  };
  TArray<FGroundPatch> Burning;
+ TWeakObjectPtr<UStaticMeshComponent> KeeperVisual;
+ UPROPERTY() TObjectPtr<UStaticMesh> KeeperModel;
  UPROPERTY() TObjectPtr<UNiagaraSystem> GroundFireFX;
  void RegisterGroundFire(AActor* Source);
  void UpdateGroundFire();
@@ -138,6 +140,8 @@ private:
 #if WITH_EDITOR
  void CaptureAtmosphere();
  void ReviewEncounters();
+ void ReviewCast();
+ TWeakObjectPtr<AActor> CastTarget;
  void ReviewViewModels();
  int32 ReviewStep=0;
 #endif

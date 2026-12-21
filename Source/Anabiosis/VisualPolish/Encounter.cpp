@@ -1,4 +1,7 @@
 #include "VisualPolish.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "IslandArt.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -226,6 +229,64 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
 }
 
 #if WITH_EDITOR
+void AVisualPolishDirector::ReviewCast()
+{
+ auto* PC=UGameplayStatics::GetPlayerController(this,0);
+ if(!PC || !PC->GetPawn())return;
+ const int Index=ReviewStep/40, Step=ReviewStep++%40;
+ if(Index>=8){PC->ConsoleCommand(TEXT("quit"));return;}
+ const TCHAR* Models[]={TEXT("VisualPolish/BP_EnemyAngelNormal"),TEXT("VisualPolish/BP_EnemyAngelFlying"),TEXT("Enemy/BP_FlyingAngel"),nullptr,
+ TEXT("VisualPolish/BP_EnemyDemonNormal"),TEXT("VisualPolish/BP_EnemyDemonFast"),TEXT("Enemy/BP_FlyingDemon"),nullptr};
+ if(!Step)
+ {
+  PC->GetPawn()->SetCanBeDamaged(false);
+  PC->GetPawn()->SetActorLocation(FVector(0,-2600,110));
+  if(Index==0)
+  {
+   auto* Cam=GetWorld()->SpawnActor<ACameraActor>();
+   Cam->GetCameraComponent()->bConstrainAspectRatio=false;
+   Cam->GetCameraComponent()->FieldOfView=52;
+   PC->SetViewTarget(Cam);
+  }
+  if(Models[Index])
+  {
+   const FString Name=Models[Index];
+   UClass* Type=LoadClass<AActor>(nullptr,*(TEXT("/Game/")+Name+TEXT(".")+FPaths::GetCleanFilename(Name)+TEXT("_C")));
+   FActorSpawnParameters Params;
+   Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+   if(Type)CastTarget=GetWorld()->SpawnActor<AActor>(Type,FVector(0,-1750,604),FRotator(0,-90,0),Params);
+  }
+  else for(TActorIterator<AActor> It(GetWorld());It;++It)
+   if(Index==3 ? It->IsA<AIslandAdvisor>() : It->GetClass()->GetName()==TEXT("BP_QuestDemon_C"))CastTarget=*It;
+ }
+ auto* Target=CastTarget.Get();
+ if(!Target)return;
+ if(Models[Index])
+ {
+  if(auto* C=Cast<ACharacter>(Target))C->GetCharacterMovement()->DisableMovement();
+  Target->SetActorEnableCollision(false);
+  Target->SetActorLocationAndRotation(FVector(0,-1750,604),FRotator(0,-90,0));
+ }
+ FVector Center=Target->GetActorLocation();
+ float Dist=Index==3?640:Index==7?500:475;
+ if(Index==7 && KeeperVisual.IsValid())KeeperVisual->SetWorldRotation(FRotator(0,-90,0));
+ if(Index==3)Center.Z+=115;
+ if(Index==7)Center.Z+=112;
+ if(Index==2 || Index==6)
+ {
+  FVector Bounds;
+  Target->GetActorBounds(false,Center,Bounds);
+  Dist=Index==6?330:400;
+ }
+ if(Index==2 || Index==6)
+ {
+  if(auto* Mesh=Target->FindComponentByClass<USkeletalMeshComponent>())Center=Mesh->Bounds.Origin;
+ }
+ if(auto* Cam=Cast<ACameraActor>(PC->GetViewTarget()))Cam->SetActorLocationAndRotation(Center-FVector(0,Dist,0),FRotator(0,90,0));
+ if(Step==34)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Cast%d.png"),Index),false,false);
+ if(Step==39){if(Models[Index])Target->Destroy();CastTarget.Reset();}
+}
+
 void AVisualPolishDirector::ReviewEncounters()
 {
     auto* PC=UGameplayStatics::GetPlayerController(this,0);

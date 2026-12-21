@@ -129,6 +129,8 @@ AVisualPolishDirector::AVisualPolishDirector()
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Pool(TEXT("/Game/VisualPolish/M_WaterPuddle.M_WaterPuddle"));
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Ground(TEXT("/Game/VisualPolish/NS_GroundFire.NS_GroundFire"));
  GroundFireFX=Ground.Object;
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> Pact(TEXT("/Game/VisualPolish/Eclipse/SM_PactKeeper.SM_PactKeeper"));
+ KeeperModel=Pact.Object;
  FlameFX=Fire.Object; WaterFX=Splash.Object; DemonHitFX=Sparks.Object; PuddleMaterial=Pool.Object;
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
@@ -160,6 +162,27 @@ void AVisualPolishDirector::BeginPlay()
 {
  Super::BeginPlay();
  if(!bEffectsOnly)SetupAtmosphere();
+ for(TActorIterator<AActor> It(GetWorld());It;++It)
+ {
+  if(!KeeperModel || !It->GetClass()->GetPathName().StartsWith(TEXT("/Game/Quests/BP_QuestDemon.")))continue;
+  auto* Keeper=NewObject<UStaticMeshComponent>(*It,TEXT("PactKeeper"));
+  It->AddInstanceComponent(Keeper);
+  Keeper->SetStaticMesh(KeeperModel);
+  Keeper->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+  Keeper->SetCanEverAffectNavigation(false);
+  Keeper->SetupAttachment(It->GetRootComponent());
+  Keeper->SetUsingAbsoluteScale(true);
+  Keeper->SetWorldScale3D(FVector(1.35));
+  Keeper->SetUsingAbsoluteRotation(true);
+  Keeper->SetWorldRotation(FRotator(0,-90,0));
+  Keeper->RegisterComponent();
+  KeeperVisual=Keeper;
+  if(auto* Original=It->FindComponentByClass<USkeletalMeshComponent>())
+  {
+   Original->SetVisibility(false,false);
+   Original->SetHiddenInGame(true,false);
+  }
+ }
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
   const FString Path=Actor->GetClass()->GetPathName();
@@ -349,6 +372,14 @@ static void WalkIslandRoutes(UWorld* World, ACharacter* Player,float& Time,int32
 void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
+ if(KeeperVisual.IsValid())
+  if(auto* Pawn=UGameplayStatics::GetPlayerPawn(this,0))
+  {
+   FVector Delta=Pawn->GetActorLocation()-KeeperVisual->GetComponentLocation();
+   Delta.Z=0;
+   if(Delta.SizeSquared()<FMath::Square(1200.))
+    KeeperVisual->SetWorldRotation(FMath::RInterpTo(KeeperVisual->GetComponentRotation(),Delta.Rotation(),Dt,5));
+  }
  UpdateGroundFire();
 #if WITH_EDITOR
  if(FParse::Param(FCommandLine::Get(),TEXT("GroundFireReview")))
@@ -514,6 +545,7 @@ void AVisualPolishDirector::Tick(float Dt)
   }
  }
  if(FParse::Param(FCommandLine::Get(),TEXT("ViewReview")))ReviewViewModels();
+ if(FParse::Param(FCommandLine::Get(),TEXT("CastReview")))ReviewCast();
  if(FParse::Param(FCommandLine::Get(),TEXT("EncounterReview")))ReviewEncounters();
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))CaptureAtmosphere();
 #endif
