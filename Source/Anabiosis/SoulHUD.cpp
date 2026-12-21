@@ -1,4 +1,5 @@
 #include "SoulHUD.h"
+#include "SanctuaryAudio.h"
 #include "VisualPolish/VisualPolish.h"
 #include "SoulLoadingScreen.h"
 #include "MoviePlayer.h"
@@ -80,6 +81,7 @@ void USoulHUD::ShowTitle(APlayerController* PC)
 void USoulHUD::TitleAction(int32 Index)
 {
     if(Leaving)return;
+    USanctuaryAudio::Play(GetWorld(),ConfirmExit && Index==0?TEXT("Back"):TEXT("Accept"),.5f);
     if(Index==1 && !ConfirmExit){ConfirmExit=true;Selected=0;return;}
     if(ConfirmExit && Index==0){ConfirmExit=false;Selected=0;return;}
     Leaving=true;
@@ -221,6 +223,8 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             const TCHAR* Label=i?(ConfirmExit?TEXT("ВЫЙТИ"):TEXT("ВЫХОД")):(ConfirmExit?TEXT("НАЗАД"):TEXT("ИГРАТЬ"));
             Text(X-(i?47:51),y+14,Label,19,Focus?Ivory:Ash);
         }
+        Text(X-198,H-52,TEXT("SFX   Atelier Magicae  /  Nathan Gibson   ·   CC BY 4.0"),11,Ivory);
+        Text(X-198,H-32,USanctuaryAudio::Muted()?TEXT("F10   Включить звук"):TEXT("F10   Выключить звук"),11,Ivory);
         Frame(X-204,Y+252,408,44,Ink,Bronze);
         Text(X-173,Y+263,TEXT("W / S    Выбор       ЛКМ / Enter    Выбрать"),13,Ivory);
         return L;
@@ -407,7 +411,10 @@ FReply USoulHUD::NativeOnMouseMove(const FGeometry& G,const FPointerEvent& E)
 {
     if(!Open)return FReply::Unhandled();
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
-    if(i==0||i==1)Selected=i;
+    if((i==0||i==1) && Selected!=i){
+        Selected=i;
+        USanctuaryAudio::Play(GetWorld(),TEXT("Hover"),.26f);
+    }
     return FReply::Handled();
 }
 FReply USoulHUD::NativeOnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)
@@ -428,6 +435,10 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
     if(!Open)return FReply::Unhandled();
     const FKey K=Event.GetKey();
     if(Event.IsRepeat())return FReply::Handled();
+    if(K==EKeys::F10){USanctuaryAudio::ToggleMute(GetWorld());return FReply::Handled();}
+    if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab ||
+       (Offer && (K==EKeys::A || K==EKeys::D || K==EKeys::Left || K==EKeys::Right)))
+        USanctuaryAudio::Play(GetWorld(),TEXT("Hover"),.26f);
     if(Title){
         if(K==EKeys::Enter || K==EKeys::SpaceBar)TitleAction(Selected);
         else if(K==EKeys::Escape)TitleAction(ConfirmExit?0:1);
@@ -494,6 +505,7 @@ void USoulHUD::Toggle()
         if(auto* C=Cast<AElementalFirstPersonCharacter>(Player.Get())) C->ElementalWeapons->CancelForMenu();
         if(!PC->SetPause(true))return;
         Open=true;
+        USanctuaryAudio::Play(GetWorld(),TEXT("Accept"),.43f);
         Selected=Offer?0:Slot;
         NoticeTime=0;
         SetVisibility(ESlateVisibility::Visible);
@@ -501,6 +513,7 @@ void USoulHUD::Toggle()
         PC->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(TakeWidget()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
         SetKeyboardFocus();
     }else{
+        USanctuaryAudio::Play(GetWorld(),TEXT("Back"),.38f);
         Open=false;
         PC->SetPause(false);
         PC->bShowMouseCursor=false;
@@ -518,6 +531,7 @@ FString USoulHUD::Lock(int32 I) const
 void USoulHUD::Buy(int32 I)
 {
     if(!Open || !Near || !Player.IsValid() || I<0 || I>1 || !Lock(I).IsEmpty())return;
+    USanctuaryAudio::Play(GetWorld(),TEXT("Accept"),.48f);
     Coins-=Cost(Levels[I]);
     ++Levels[I];
     if(auto* Pawn=Cast<AElementalFirstPersonCharacter>(Player.Get()))Pawn->Protection[I]=Levels[I]-1;

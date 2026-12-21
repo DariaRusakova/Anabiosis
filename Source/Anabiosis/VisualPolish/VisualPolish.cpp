@@ -1,4 +1,5 @@
 #include "VisualPolish.h"
+#include "SanctuaryAudio.h"
 #include "ElementalWeapons/ElementalFirstPersonCharacter.h"
 #include "ElementalWeapons/ElementalWeaponComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -80,11 +81,17 @@ void UEnemyVisualComponent::PlayHit(FVector Location)
 {
  if(Dead || GetWorld()->GetTimeSeconds()-LastHitTime<.08f) return;
  ++HitCount; LastHitTime=GetWorld()->GetTimeSeconds(); Flash=.18f;
+ const bool Holy=Style==EEnemyVisualStyle::Angel || Style==EEnemyVisualStyle::FlyingAngel;
+ const FVector SoundPos=GetOwner()->GetActorLocation();
+ USanctuaryAudio::Play(GetWorld(),Holy?TEXT("AngelHit"):TEXT("DemonHit"),.13f,&SoundPos);
  ShowImpact(Location);
 }
 void UEnemyVisualComponent::PlayDeath()
 {
  if(Dead) return; Dead=true; ++DeathCount;
+ const bool Holy=Style==EEnemyVisualStyle::Angel || Style==EEnemyVisualStyle::FlyingAngel;
+ const FVector SoundPos=GetOwner()->GetActorLocation();
+ USanctuaryAudio::Play(GetWorld(),Holy?TEXT("AngelDeath"):TEXT("DemonDeath"),.32f,&SoundPos);
  Burst(GetWorld(),DeathFX,GetOwner()->GetActorLocation()+FVector(0,0,25));
 }
 void UEnemyVisualComponent::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Fn)
@@ -177,6 +184,7 @@ void AVisualPolishDirector::BeginPlay()
   const bool Rifle=Path.EndsWith(TEXT("/BP_RifleRound.BP_RifleRound_C"));
   if(Rifle || Path.EndsWith(TEXT("/BP_PistolRound.BP_PistolRound_C")))
   {
+   USanctuaryAudio::Play(GetWorld(),Rifle?TEXT("Rifle"):TEXT("Pistol"),Rifle?.45f:.62f);
    if(auto* Shooter=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0)))
     Shooter->ElementalWeapons->RoundSpawned(Actor,Rifle);
    return;
@@ -185,6 +193,7 @@ void AVisualPolishDirector::BeginPlay()
   const bool Water=Path.Contains(TEXT("BP_BulletWater"));
   auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
   TWeakObjectPtr<UElementalWeaponComponent> Gun=Hero?Hero->ElementalWeapons.Get():nullptr;
+  if(Gun.IsValid())USanctuaryAudio::Play(GetWorld(),Water?TEXT("Water"):TEXT("Flame"),Water?.32f:.22f);
   if(Gun.IsValid() && !Water)Gun->LastEmission=GetWorld()->GetTimeSeconds();
   const FVector Axis=Gun.IsValid()?Gun->ShotAxis:FVector::ZeroVector;
   const TOptional<FVector> Muzzle=Gun.IsValid() && Gun->GameplayMuzzle.IsValid()
@@ -386,7 +395,16 @@ void AVisualPolishDirector::Tick(float Dt)
     FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Gun%d.png"),Slot+1),true,false);
     ++ReviewStep;
    }break;
-  case 4:if(SmokeElapsed>2.3){Key(EKeys::LeftMouseButton,IE_Released);++ReviewStep; SmokeElapsed=0;}break;
+  case 4:if(SmokeElapsed>2.3)
+   {
+    Key(EKeys::LeftMouseButton,IE_Released);
+    if(Slot<2 && FParse::Param(FCommandLine::Get(),TEXT("AudioReview")))
+    {
+     Key(EKeys::R,IE_Pressed);
+     Key(EKeys::R,IE_Released);
+    }
+    ++ReviewStep; SmokeElapsed=0;
+   }break;
   }
   return;
  }
