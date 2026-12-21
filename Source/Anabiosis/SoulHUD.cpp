@@ -398,9 +398,7 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         }else Medallion(W-94,H-102,Slot?Water:Fire);
         if(!Offer){
             Box(X-2,Y-2,5,5,Coal);Box(X-1,Y-1,3,3,Ivory);
-            Frame(X-156,H-81,312,44,Ink,Near?Gold:Bronze);
-            Gem(X-138,H-59,5,Gold);Gem(X+138,H-59,5,Gold);
-            FString Prompt=Near?TEXT("[ B ]   Открыть лавку"):Shop.IsValid()?FString::Printf(TEXT("Лавка   •   %.0f м"),Distance/100):TEXT("Исследуйте острова");
+            FString Prompt=Near?TEXT("[ B ]   Открыть лавку"):TEXT("");
             if(Giver.IsValid() && GiverDistance<=300 && !Active && !Completed)Prompt=TEXT("[ E ]   Поговорить с ангелом");
             if(!Talk.IsEmpty())Prompt=Talk;
             if(Hub.IsValid() && Hub->Gate.IsValid()){
@@ -409,10 +407,6 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                     const FVector Delta=Target->GetActorLocation()-Player->GetActorLocation();
                     if(Delta.Size()<=(Done || Hub->Carrying?340.:215.)){
                         Prompt=Done?TEXT("[ F ]   Выйти из анабиоза"):Hub->Carrying?TEXT("[ F ]   Установить деталь"):TEXT("[ F ]   Подобрать деталь");
-                    }else if(Hub->Carrying){
-                        const float Yaw=FMath::FindDeltaAngleDegrees(float(Player->GetControlRotation().Yaw),float(Delta.Rotation().Yaw));
-                        const TCHAR* Dir=FMath::Abs(Yaw)<12 ? TEXT("ВПЕРЁД") : FMath::Abs(Yaw)>155 ? TEXT("СЗАДИ") : Yaw<0?TEXT("СЛЕВА"):TEXT("СПРАВА");
-                        if(!Near && Talk.IsEmpty())Prompt=FString::Printf(TEXT("Портал  •  %s  %.0f м"),Dir,Delta.Size()/100);
                     }
                 }
             }
@@ -420,7 +414,11 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 Frame(X-156,H-130,312,40,Ink,Bronze);
                 Text(X-120,H-121,Notice,13,Gold);
             }
-            Text(X-120,H-70,Prompt,13,Ivory);
+            if(!Prompt.IsEmpty()){
+                Frame(X-156,H-81,312,44,Ink,Gold);
+                Gem(X-138,H-59,5,Gold);Gem(X+138,H-59,5,Gold);
+                Text(X-120,H-70,Prompt,13,Ivory);
+            }
         }
         return L;
     }
