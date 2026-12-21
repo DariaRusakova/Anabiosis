@@ -22,6 +22,8 @@ public:
     TObjectPtr<UElementalWeaponComponent> ElementalWeapons;
     void ReturnToHub();
     float SoulHealth=100.f;
+    float SoulMaxHealth=100.f;
+    float SprintSeconds=0.f;
     int32 Protection[2]={};
     virtual float TakeDamage(float Amount, FDamageEvent const& Event, AController* Source, AActor* Causer) override;
 private:
@@ -34,8 +36,11 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInterface> Cloth;
     FVector StartPosition;
     float GraceUntil=0;
+    float WalkSpeedBeforeSprint=0.f;
+    bool bSprinting=false;
 protected:
     virtual void BeginPlay() override;
+    virtual void Tick(float Dt) override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
     virtual void UnPossessed() override;
 };

@@ -116,8 +116,8 @@ void USoulHUD::Attach(APlayerController* PC)
 namespace
 {
 float UiScale(FVector2D Size) { return FMath::Min(Size.X/1280.,Size.Y/720.); }
-const TCHAR* Names[]={TEXT("ОГНЕМЁТ"),TEXT("ВОДОМЁТ")};
-const TCHAR* const QuestNames[]={TEXT("ЗАДАНИЕ АНГЕЛА"),TEXT("ЗАДАНИЕ ДЕМОНА"),TEXT("ПОРУЧЕНИЕ АНГЕЛА"),TEXT("ПОРУЧЕНИЕ ДЕМОНА")};
+const TCHAR* SoulShopItemNames[]={TEXT("ОГНЕМЁТ"),TEXT("ВОДОМЁТ"),TEXT("ЗДОРОВЬЕ"),TEXT("ПОДАВЛЕНИЕ РЕГЕНЕРАЦИИ")};
+const TCHAR* const QuestNames[]={TEXT("ЗАДАНИЕ АНГЕЛА"),TEXT("ЗАДАНИЕ ДЕМОНА"),TEXT("ПОРУЧЕНИЕ АНГЕЛА"),TEXT("ПОРУЧЕНИЕ ДЕМОНА"),TEXT("РАЗМИНКА"),TEXT("ДОВЕРИЕ ФРАКЦИЙ")};
 int Cost(int Level) {return Level==1?30:70;}
 }
 int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool) const
@@ -279,6 +279,15 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         Box(A,B,3,25,Tint);Box(A+3,B,17,5,Tint);
         Box(A+3,B+5,13,4,Tint);Box(A+3,B+9,17,5,Tint);
     };
+    if(Ending){
+        Box(0,0,W,H,FLinearColor(.012,.003,.012,.94));
+        Frame(X-258,Y-120,516,240,Wine,Gold);
+        Text(X-161,Y-75,TEXT("СПАСИБО ЗА ИГРУ"),26,Ivory);
+        Text(X-186,Y-19,TEXT("Портал восстановлен. Страж повержен."),16,Gold);
+        Frame(X-140,Y+48,280,45,Ink,Gold);
+        Text(X-109,Y+58,TEXT("Enter   В главное меню"),14,Ivory);
+        return L;
+    }
     if(Journal){
         Box(0,0,W,H,FLinearColor(.012,.003,.012,.78));
         const float Left=X-380,Top=Y-232;
@@ -296,24 +305,25 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         for(int32 I=0;I<QuestIds.Num();++I){
             const int32 Id=QuestIds[I];
             const bool Angel=Id%2==0, Focus=I==Selected, Pinned=Id==Tracked;
-            const float A=Left+26,B=Top+76+I*80;
-            Frame(A,B,708,74,Focus?Wine:Color(0x30222e),Focus?Gold:Bronze);
-            Portrait(A+44,B+37,Angel,3);
-            Text(A+88,B+11,QuestNames[Id],14,Angel?Ice:Ember);
-            Text(A+88,B+39,QuestDetail[Id],13,Ivory);
-            Frame(A+535,B+12,158,50,Pinned?Color(0x853333):Ink,Pinned?Gold:Bronze);
-            Pennant(A+551,B+25,Pinned?Gold:Ash);
-            Text(A+584,B+27,Pinned?TEXT("На экране"):TEXT("Отметить"),12,Pinned?Ivory:Ash);
+            const float A=Left+26,B=Top+66+I*54;
+            Frame(A,B,708,50,Focus?Wine:Color(0x30222e),Focus?Gold:Bronze);
+            if(Id<4)Portrait(A+44,B+25,Angel,2);
+            else Gem(A+44,B+25,8,Gold);
+            Text(A+88,B+3,QuestNames[Id],14,Angel?Ice:Ember);
+            Text(A+88,B+25,QuestDetail[Id],13,Ivory);
+            Frame(A+535,B+6,158,38,Pinned?Color(0x853333):Ink,Pinned?Gold:Bronze);
+            Pennant(A+551,B+12,Pinned?Gold:Ash);
+            Text(A+584,B+14,Pinned?TEXT("На экране"):TEXT("Отметить"),12,Pinned?Ivory:Ash);
         }
         if(QuestIds.Num()<=2 && QuestIds.IsValidIndex(Selected)){
             const int32 Id=QuestIds[Selected];
             Frame(Left+26,Top+265,708,109,Color(0x241b27),Bronze);
             Gem(Left+52,Top+290,6,Gold);
             Text(Left+71,Top+280,TEXT("НАГРАДА"),12,Gold);
-            const FString Prize=Id==0?Reward:Id==1?TEXT("Двойной прыжок и 25 репутации демонов"):
+            const FString Prize=Id>=4?TEXT("20 монет"):Id==0?Reward:Id==1?TEXT("Двойной прыжок и 25 репутации демонов"):
                 Id==2?TEXT("Репутация ангелов"):TEXT("Репутация демонов");
             Text(Left+45,Top+307,Prize.IsEmpty()?TEXT("Двойной прыжок и 25 репутации ангелов"):Prize,15,Ivory);
-            Text(Left+45,Top+342,Id<2?TEXT("+10 монет за каждое зачтённое убийство"):TEXT("Поручения можно брать повторно."),12,Ash);
+            Text(Left+45,Top+342,Id<2?TEXT("+10 монет за каждое зачтённое убийство"):Id<4?TEXT("Поручения можно брать повторно."):TEXT(""),12,Ash);
         }
         Text(Left+32,Top+415,TEXT("W / S   Выбор      Enter / ЛКМ   Флажок"),13,Ash);
         Frame(Left+534,Top+400,199,46,Wine,Bronze);
@@ -347,6 +357,15 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 Gem(207+J*27,51,7,J<Hub->Installed?Gold:J==Hub->Installed && Hub->Carrying?Ice:Wine);
             OrderY=86;
         }
+        if(Hub.IsValid() && Hub->RaidRemaining()>0){
+            Frame(X-142,77,284,32,Ink,Ember);
+            Text(X-123,83,FString::Printf(TEXT("НАЛЁТ   •   Осталось: %d"),Hub->RaidRemaining()),13,Ivory);
+        }else if(Hub.IsValid() && Hub->HasBoss()){
+            Frame(X-142,77,284,49,Ink,Ember);
+            Text(X-115,82,TEXT("СТРАЖ ПОРТАЛА"),13,Ivory);
+            Box(X-122,105,244,9,Wine);
+            Box(X-122,105,244*Hub->BossHealthFraction(),9,Ember);
+        }
         if(Tracked!=INDEX_NONE && QuestIds.Contains(Tracked)){
             Frame(25,OrderY,348,88,Ink,Bronze);
             Pennant(43,OrderY+13,Gold);
@@ -372,7 +391,7 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         const bool Ballistic=GunNumber==1 || GunNumber==2;
         Frame(W-337,H-111,286,81,Ink,Bronze);
         const FLinearColor Tint=Ballistic?Gold:Slot?Ice:Ember;
-        const FString Weapon=Ballistic?(GunNumber==1?TEXT("АВТОМАТ"):TEXT("ПИСТОЛЕТ")):Names[Slot];
+        const FString Weapon=Ballistic?(GunNumber==1?TEXT("АВТОМАТ"):TEXT("ПИСТОЛЕТ")):SoulShopItemNames[Slot];
         Text(W-318,H-101,FString::Printf(TEXT("%d    %s"),GunNumber,*Weapon),15,Tint);
         const FString Count=AmmoLine.IsValid()?AmmoLine->GetText().ToString():FString();
         const bool Empty=Count.StartsWith(TEXT("0 /"));
@@ -406,7 +425,9 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 if(auto* Target=Hub->Objective(Player->GetActorLocation())){
                     const FVector Delta=Target->GetActorLocation()-Player->GetActorLocation();
                     if(Delta.Size()<=(Done || Hub->Carrying?340.:215.)){
-                        Prompt=Done?TEXT("[ F ]   Выйти из анабиоза"):Hub->Carrying?TEXT("[ F ]   Установить деталь"):TEXT("[ F ]   Подобрать деталь");
+                        if(Done)Prompt=Hub->CanExitGate()?TEXT("[ F ]   Войти в портал"):TEXT("Портал заперт");
+                        else if(Hub->Carrying)Prompt=Hub->RaidRemaining()>0?TEXT("Сначала отбейте налёт"):TEXT("[ F ]   Установить деталь");
+                        else Prompt=TEXT("[ F ]   Подобрать деталь");
                     }
                 }
             }
@@ -473,25 +494,24 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
     Seal(Skull,X+47,Y+1,3);
     Text(X+103,Y, TEXT("ЛАВКА ДУШ"),20,Ivory);
     Seal(Coin,X+543,Y+15,3);Text(X+597,Y+20,FString::Printf(TEXT("%d МОНЕТ"),Coins),15,Gold);
-    Text(X+36,Y+74,TEXT("Защита действует, пока оружие в руках."),14,Ash);
-    for(int i=0;i<2;i++){
-        float T=Y+116+121*i;
+    for(int i=0;i<4;i++){
+        const float T=Y+80+69*i;
         const FString Why=Lock(i);
         const bool Focus=Selected==i,Enabled=Why.IsEmpty();
         const auto Accent=i?Ice:Ember;
-        Frame(X+28,T,704,108,Focus?Wine:Color(0x30222e),Focus?Gold:Color(0x674554));
-        if(Focus)Gem(X+29,T+54,8,Gold);
-        Medallion(X+48,T+22,i?Water:Fire);
-        Text(X+128,T+17,Names[i],17,Accent);
-        Text(X+128,T+58,FString::Printf(TEXT("Ур. %d   •   Защита %d%%"),Levels[i],(Levels[i]-1)*10),12,Ivory);
-        if(Levels[i]<3){
-            Seal(Coin,X+342,T+18,2);
-            Text(X+377,T+18,FString::Printf(TEXT("%d монет"),Cost(Levels[i])),14,Gold);
-            Text(X+342,T+58,FString::Printf(TEXT("Защита до %d%%"),Levels[i]*10),12,Ash);
-        }
-        Frame(X+526,T+14,184,43,Enabled?Color(Focus?0x97383c:0x602436):Ink,Enabled?Gold:Color(0x715461));
-        Text(X+572,T+23,Levels[i]==3?TEXT("ПРЕДЕЛ"):TEXT("КУПИТЬ"),14,Enabled?Ivory:Ash);
-        Text(X+528,T+68,Why,11,Ivory);
+        Frame(X+28,T,704,65,Focus?Wine:Color(0x30222e),Focus?Gold:Color(0x674554));
+        if(Focus)Gem(X+29,T+33,8,Gold);
+        if(i<2)Medallion(X+47,T+5,i?Water:Fire);
+        else Gem(X+78,T+33,10,i==2?Ember:Ice);
+        Text(X+128,T+7,SoulShopItemNames[i],14,Accent);
+        const FString Detail=i<2?FString::Printf(TEXT("Защита %d%% с оружием в руках"),(Levels[i]-1)*10):
+            i==2?FString::Printf(TEXT("Максимум %d ОЗ  •  +25 за уровень"),100+(Levels[i]-1)*25):
+            FString::Printf(TEXT("Восстановление ОЗ врагов налёта: −%d%%"),(Levels[i]-1)*50);
+        Text(X+128,T+34,Detail,12,Ivory);
+        if(Levels[i]<3)Text(X+441,T+9,FString::Printf(TEXT("%d мон."),Cost(Levels[i])),13,Gold);
+        Frame(X+526,T+6,184,30,Enabled?Color(Focus?0x97383c:0x602436):Ink,Enabled?Gold:Color(0x715461));
+        Text(X+572,T+11,Levels[i]==3?TEXT("ПРЕДЕЛ"):TEXT("КУПИТЬ"),13,Enabled?Ivory:Ash);
+        Text(X+528,T+43,Why,11,Ivory);
     }
     Text(X+36,Y+367,NoticeTime>0?Notice:TEXT("За каждое зачтённое убийство вы получаете 10 монет."),13,Gold);
     Text(X+36,Y+415,TEXT("W / S    Выбор         Enter    Купить"),13,Ash);
@@ -514,9 +534,9 @@ int32 USoulHUD::HitButton(FVector2D P) const
     }
     P+=FVector2D(380,232);
     if(Journal){
-        if(P.X>=534 && P.X<=733 && P.Y>=400 && P.Y<=446)return 4;
+        if(P.X>=534 && P.X<=733 && P.Y>=400 && P.Y<=446)return 6;
         for(int I=0;I<QuestIds.Num();++I)
-            if(P.X>=26 && P.X<=734 && P.Y>=76+I*80 && P.Y<=150+I*80)return I;
+            if(P.X>=26 && P.X<=734 && P.Y>=66+I*54 && P.Y<=116+I*54)return I;
         return -1;
     }
     if(Offer){
@@ -526,16 +546,16 @@ int32 USoulHUD::HitButton(FVector2D P) const
         }
         return -1;
     }
-    if(P.X>=525 && P.X<=729 && P.Y>=404 && P.Y<=450)return 2;
-    for(int i=0;i<2;i++)
-        if(P.X>=526 && P.X<=710 && P.Y>=130+i*121 && P.Y<=173+i*121)return i;
+    if(P.X>=525 && P.X<=729 && P.Y>=404 && P.Y<=450)return 4;
+    for(int i=0;i<4;i++)
+        if(P.X>=526 && P.X<=710 && P.Y>=86+i*69 && P.Y<=116+i*69)return i;
     return -1;
 }
 FReply USoulHUD::NativeOnMouseMove(const FGeometry& G,const FPointerEvent& E)
 {
     if(!Open)return FReply::Unhandled();
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
-    if((Journal?QuestIds.IsValidIndex(i):(i==0||i==1)) && Selected!=i){
+    if((Journal?QuestIds.IsValidIndex(i):i>=0 && i<(Title || Pausing || Offer?2:4)) && Selected!=i){
         Selected=i;
         USanctuaryAudio::Play(GetWorld(),TEXT("Hover"),.26f);
     }
@@ -544,17 +564,23 @@ FReply USoulHUD::NativeOnMouseMove(const FGeometry& G,const FPointerEvent& E)
 FReply USoulHUD::NativeOnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)
 {
     if(!Open)return FReply::Unhandled();
+    if(Ending){
+        const FVector2D Position=(G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize());
+        if(E.GetEffectingButton()==EKeys::LeftMouseButton && FMath::Abs(Position.X)<=140 && Position.Y>=48 && Position.Y<=93)
+            UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/L_Main_menu"));
+        return FReply::Handled();
+    }
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
     if(Title && i<0)return FReply::Unhandled();
     if(E.GetEffectingButton()==EKeys::LeftMouseButton){
         if(Journal){
-            if(i==4)Toggle();
+            if(i==6)Toggle();
             else ToggleFlag(i);
         }
         else if(Pausing && i>=0)PauseAction(i);
         else if(Title && i>=0)TitleAction(i);
         else if(Offer && i>=0)Answer(i==0);
-        else if(i==2)Toggle();
+        else if(i==4)Toggle();
         else if(i>=0 && Lock(i).IsEmpty())Buy(i);
     }
     return FReply::Handled();
@@ -564,6 +590,11 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
     if(!Open)return FReply::Unhandled();
     const FKey K=Event.GetKey();
     if(Event.IsRepeat())return FReply::Handled();
+    if(Ending){
+        if(K==EKeys::Enter || K==EKeys::Escape || K==EKeys::SpaceBar)
+            UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/L_Main_menu"));
+        return FReply::Handled();
+    }
     if(K==EKeys::F10){USanctuaryAudio::ToggleMute(GetWorld());return FReply::Handled();}
     if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab ||
        (Offer && (K==EKeys::A || K==EKeys::D || K==EKeys::Left || K==EKeys::Right)))
@@ -599,7 +630,8 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
     }
     if(K==EKeys::Escape || K==EKeys::B)Toggle();
     else if(K==EKeys::Enter)Buy(Selected);
-    else if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab)Selected=1-Selected;
+    else if(K==EKeys::Up || K==EKeys::W)Selected=(Selected+3)%4;
+    else if(K==EKeys::Down || K==EKeys::S || K==EKeys::Tab)Selected=(Selected+1)%4;
     return FReply::Handled();
 }
 void USoulHUD::CapturePanel(UWidget* Widget,ULocalPlayer* Local)
@@ -726,7 +758,7 @@ void USoulHUD::Toggle()
     APlayerController* PC=GetOwningPlayer();
     if(!PC)return;
     if(!Open){
-        if((!Near && !Offer && !Journal) || UGameplayStatics::IsGamePaused(this))return;
+        if((!Near && !Offer && !Journal && !Ending) || UGameplayStatics::IsGamePaused(this))return;
         if(auto* C=Cast<AElementalFirstPersonCharacter>(Player.Get())) C->ElementalWeapons->CancelForMenu();
         if(!PC->SetPause(true))return;
         Open=true;
@@ -750,18 +782,24 @@ void USoulHUD::Toggle()
 FString USoulHUD::Lock(int32 I) const
 {
     if(Levels[I]>=3)return TEXT("Максимальный уровень");
-    if(!Completed)return TEXT("Пройдите квест ангела");
+    if(I<2 && !Completed)return TEXT("Пройдите квест ангела");
     if(Coins<Cost(Levels[I]))return FString::Printf(TEXT("Не хватает %d мон."),Cost(Levels[I])-Coins);
     return {};
 }
 void USoulHUD::Buy(int32 I)
 {
-    if(!Open || !Near || !Player.IsValid() || I<0 || I>1 || !Lock(I).IsEmpty())return;
+    if(!Open || !Near || !Player.IsValid() || I<0 || I>=4 || !Lock(I).IsEmpty())return;
     USanctuaryAudio::Play(GetWorld(),TEXT("Accept"),.48f);
     Coins-=Cost(Levels[I]);
     ++Levels[I];
-    if(auto* Pawn=Cast<AElementalFirstPersonCharacter>(Player.Get()))Pawn->Protection[I]=Levels[I]-1;
-    Notice=FString::Printf(TEXT("%s   •   Уровень %d"),Names[I],Levels[I]);
+    if(auto* Pawn=Cast<AElementalFirstPersonCharacter>(Player.Get())){
+        if(I<2)Pawn->Protection[I]=Levels[I]-1;
+        else if(I==2){
+            Pawn->SoulMaxHealth+=25.f;
+            Pawn->SoulHealth=FMath::Min(Pawn->SoulMaxHealth,Pawn->SoulHealth+25.f);
+        }else if(Hub.IsValid())Hub->EnemyRegenSuppression=Levels[I]-1;
+    }
+    Notice=FString::Printf(TEXT("%s   •   Уровень %d"),SoulShopItemNames[I],Levels[I]);
     NoticeTime=2;
 }
 void USoulHUD::NativeDestruct()
@@ -771,7 +809,7 @@ void USoulHUD::NativeDestruct()
         MenuPointer.Reset();
     }
     if(auto* View=UGameViewportSubsystem::Get(GetWorld()))View->OnWidgetAdded.RemoveAll(this);
-    if(Open && !Title && !DemonOffer && !Pausing)Toggle();
+    if(Open && !Title && !DemonOffer && !Pausing && !Ending)Toggle();
     if(auto* PC=GetOwningPlayer())if(auto* H=PC->GetHUD()) H->bShowHUD=true;
     Super::NativeDestruct();
 }
@@ -845,7 +883,18 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
     }
     GunNumber=Pawn->ElementalWeapons->CurrentGun();
     Slot=Pawn->ElementalWeapons->EquippedSlot();
+    if(Ending){
+#if WITH_EDITOR
+        if(FParse::Param(FCommandLine::Get(),TEXT("RepairReview"))){
+            if(++TestFrame==10)
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("GateEnding.png"),true,false);
+            if(TestFrame==40)PC->ConsoleCommand(TEXT("quit"));
+        }
+#endif
+        return;
+    }
     HP=Pawn->SoulHealth;
+    MaxHP=Pawn->SoulMaxHealth;
     SyncPanels(PC);
     NoticeTime-=DT;
     Distance=Shop.IsValid()?FVector::Distance(Pawn->GetActorLocation(),Shop->GetActorLocation()):MAX_flt;
@@ -920,8 +969,25 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                         (I==1?TEXT("Победить демонов"):TEXT("Победить ангелов")):Value;
                 }
             }
-            if(!QuestIds.Contains(Tracked))Tracked=INDEX_NONE;
             int Earned=0;
+            if(Hub.IsValid() && Hub->Gate.IsValid()){
+                if(Pawn->SprintSeconds>=8.f){
+                    if(!SprintRewarded){SprintRewarded=true;Earned+=20;}
+                }else{
+                    QuestIds.Add(4);
+                    QuestDetail[4]=FString::Printf(TEXT("Бегите с Shift   %d / 8 с"),FMath::FloorToInt(Pawn->SprintSeconds));
+                }
+                const int32 Reputation=FMath::Max(Trust[0],Trust[1]);
+                if(Reputation>=100){
+                    if(!TrustRewarded){TrustRewarded=true;Earned+=20;}
+                }else{
+                    QuestIds.Add(5);
+                    QuestDetail[5]=FString::Printf(TEXT("Заработайте доверие одной из фракций   %d / 100"),Reputation);
+                }
+                Earned+=10*FMath::Max(0,Hub->DefeatedRaiders-PaidRaidKills);
+                PaidRaidKills=Hub->DefeatedRaiders;
+            }
+            if(!QuestIds.Contains(Tracked))Tracked=INDEX_NONE;
             for(int I=0;I<2;I++){
                 if(Initialized)Earned+=10*FMath::Max(0,Kills[I]-Previous[I]);
                 Previous[I]=Kills[I];
@@ -929,7 +995,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             Initialized=true;
             if(Earned){
                 Coins+=Earned;
-                Notice=FString::Printf(TEXT("+%d монет   •   За задание"),Earned);
+                Notice=FString::Printf(TEXT("+%d монет"),Earned);
                 NoticeTime=1.6f;
             }
         }
@@ -937,8 +1003,13 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         {
             if(Hub->Installed==Hub->StageCount && FVector::Dist(Pawn->GetActorLocation(),Hub->Gate->GetActorLocation())<340)
             {
-                UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/L_Main_menu"));
-                return;
+                if(Hub->CanExitGate()){
+                    Ending=true;
+                    Toggle();
+                    return;
+                }
+                Notice=Hub->RaidRemaining()>0?TEXT("Отбейте последний налёт"):TEXT("Победите стража портала");
+                NoticeTime=2.f;
             }
             if(Hub->InteractGate(Pawn))
             {
@@ -1037,6 +1108,28 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         UWidgetBlueprintLibrary::GetAllWidgetsOfClass(PC,Widgets,StaticClass(),true);
         UE_LOG(LogTemp,Display,TEXT("DIRECT map=%s count=%d visible=%d"),*GetWorld()->GetMapName(),Widgets.Num(),IsVisible());
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("SprintReview")) && Hub.IsValid() && Hub->Gate.IsValid()){
+        static constexpr float Finish=8.f;
+        if(TestFrame==0){
+            Pawn->SetCanBeDamaged(false);
+            Pawn->SetActorLocation(FVector(0,-2050,110));
+            TestFrame=1;
+        }
+        if(!PC->IsInputKeyDown(EKeys::LeftShift))
+            PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::LeftShift,IE_Pressed,FPlatformTime::Cycles64()));
+        if(Pawn->SprintSeconds<Finish && GetWorld()->GetTimeSeconds()<22.f){
+            const float X=Pawn->GetActorLocation().X;
+            if(X>380)TestFrame=2;
+            if(X<-380)TestFrame=1;
+            Pawn->AddMovementInput(FVector::ForwardVector,TestFrame==1?1.f:-1.f);
+        }else{
+            const bool Passed=SprintRewarded && !QuestIds.Contains(4) && Coins>=20;
+            UE_LOG(LogTemp,Display,TEXT("SPRINT passed=%d seconds=%.1f coins=%d shift=%d speed=%.1f pos=%s"),Passed,
+                Pawn->SprintSeconds,Coins,PC->IsInputKeyDown(EKeys::LeftShift),Pawn->GetVelocity().Size2D(),*Pawn->GetActorLocation().ToString());
+            ensureAlways(Passed);
+            PC->ConsoleCommand(TEXT("quit"));
+        }
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("ShopSmoke"))){
         ++TestFrame;
         auto Shot=[](const TCHAR* File){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File,true,false);};
@@ -1095,9 +1188,17 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         if(TestFrame==84) Shot(TEXT("ShopReady.png"));
         if(TestFrame==88){
             auto Press=[this,&G](FKey K){NativeOnKeyDown(G,FKeyEvent(K,FModifierKeysState(),0,false,0,0));};
+            const int32 Before=Coins;
             Selected=0;
             Press(EKeys::Enter);Press(EKeys::Enter);Press(EKeys::Enter);Press(EKeys::Down);Press(EKeys::Enter);
-            UE_LOG(LogTemp,Display,TEXT("SHOP buy %d"),Levels[0]==3 && Levels[1]==2 && Coins==70);
+            UE_LOG(LogTemp,Display,TEXT("SHOP buy %d"),Levels[0]==3 && Levels[1]==2 && Coins==Before-130);
+            const int32 Currency=Coins;
+            Press(EKeys::Down);Press(EKeys::Enter);
+            Press(EKeys::Down);Press(EKeys::Enter);
+            const bool Upgraded=Pawn->SoulMaxHealth==125.f && Hub.IsValid() && Hub->EnemyRegenSuppression==1 && Coins==Currency-60;
+            UE_LOG(LogTemp,Display,TEXT("SHOP survival=%d maxhp=%.0f suppression=%d trustquest=%d"),Upgraded,Pawn->SoulMaxHealth,
+                Hub.IsValid()?Hub->EnemyRegenSuppression:0,TrustRewarded);
+            ensureAlways(Upgraded && TrustRewarded);
         }
         if(TestFrame==92)Shot(TEXT("ShopBought.png"));
         if(TestFrame==95 && Open)NativeOnKeyDown(G,FKeyEvent(EKeys::Escape,FModifierKeysState(),0,false,0,0));

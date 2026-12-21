@@ -131,7 +131,7 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
     const float Stride=Run*FMath::Sin(Gait);
     static constexpr float HalfWidth[]={24,19,14,19,34,20,19,26};
     static constexpr float Scale[]={1.19f,1.f,.85f,1.42f,1.27f,1.02f,.66f,1.39f};
-    const float Size=Scale[Form];
+    const float Size=Scale[Form]*(A->ActorHasTag(TEXT("GateBoss"))?A->GetActorScale3D().Z:1.f);
     const float W=HalfWidth[Form];
     float Height=NPC?82*Size:0;
     if(auto* C=Cast<ACharacter>(A))

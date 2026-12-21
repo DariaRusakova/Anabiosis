@@ -114,6 +114,8 @@ AVisualPuddle::AVisualPuddle()
 }
 AVisualPolishDirector::AVisualPolishDirector()
 {
+ static ConstructorHelpers::FClassFinder<ACharacter> GateDemon(TEXT("/Game/VisualPolish/BP_EnemyDemonNormal"));
+ GateDemonClass=GateDemon.Class;
  // Maps without placed VFX still need hard references for cooking and direct PIE.
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Fire(TEXT("/Game/VisualPolish/NS_FlameStream.NS_FlameStream"));
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Splash(TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));

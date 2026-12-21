@@ -21,7 +21,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<class UButton> PlayButton;
     UPROPERTY(Transient) TObjectPtr<class UButton> ExitButton;
     TSharedPtr<class IInputProcessor> MenuPointer;
-    bool Title=false, ConfirmExit=false, Leaving=false;
+    bool Title=false, ConfirmExit=false, Leaving=false, Ending=false;
     double LoadStart=0;
     int32 LoadFrames=0;
     void TitleAction(int32 Index);
@@ -51,13 +51,15 @@ private:
     int32 Trust[2]={};
     float TrustBalance=0.f;
     int32 GunNumber=0;
-    int32 Coins=0, Levels[2]={1,1}, Kills[2]={}, Goals[2]={}, Slot=0, Selected=0;
+    int32 Coins=0, Levels[4]={1,1,1,1}, Kills[2]={}, Goals[2]={}, Slot=0, Selected=0;
     float HP=100, MaxHP=100, Distance=0, NoticeTime=0;
     bool Open=false, Near=false, Completed=false, Active=false, Offer=false;
     bool Journal=false;
     int32 Tracked=INDEX_NONE;
     TArray<int32> QuestIds;
-    FString Talk,QuestDetail[4];
+    FString Talk,QuestDetail[6];
+    bool SprintRewarded=false,TrustRewarded=false;
+    int32 PaidRaidKills=0;
     void ToggleFlag(int32 Row);
     FString Notice;
 };

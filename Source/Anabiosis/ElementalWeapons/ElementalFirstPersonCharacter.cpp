@@ -17,6 +17,7 @@
 
 AElementalFirstPersonCharacter::AElementalFirstPersonCharacter()
 {
+    PrimaryActorTick.bCanEverTick=true;
     static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Face(TEXT("/Game/VisualPolish/Eclipse/SM_PilgrimMask"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cape(TEXT("/Game/VisualPolish/Eclipse/SM_PilgrimMantle"));
@@ -153,6 +154,26 @@ void AElementalFirstPersonCharacter::SetupPlayerInputComponent(UInputComponent* 
     ElementalWeapons->BindInputs(PlayerInputComponent);
 }
 
+void AElementalFirstPersonCharacter::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    auto* PC=Cast<APlayerController>(GetController());
+    auto* Move=GetCharacterMovement();
+    const bool bWantsSprint=PC && IsLocallyControlled() && !PC->bShowMouseCursor &&
+        GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")) &&
+        (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
+    if(bWantsSprint && !bSprinting)
+    {
+        WalkSpeedBeforeSprint=Move->MaxWalkSpeed;
+        Move->MaxWalkSpeed*=1.35f;
+    }
+    else if(!bWantsSprint && bSprinting)
+        Move->MaxWalkSpeed=WalkSpeedBeforeSprint;
+    bSprinting=bWantsSprint;
+    if(bSprinting && Move->IsMovingOnGround() && GetVelocity().SizeSquared2D()>FMath::Square(WalkSpeedBeforeSprint))
+        SprintSeconds=FMath::Min(8.f,SprintSeconds+Dt);
+}
+
 void AElementalFirstPersonCharacter::UnPossessed()
 {
     ElementalWeapons->ReleaseInput();
@@ -165,7 +186,7 @@ float AElementalFirstPersonCharacter::TakeDamage(float Amount, FDamageEvent cons
         return Super::TakeDamage(Amount,Event,Source,Causer);
     if(GetWorld()->GetTimeSeconds()<GraceUntil || !CanBeDamaged())return 0;
     const float Applied=Super::TakeDamage(Amount*(ElementalWeapons->CurrentGun()>=3 ? 1.f-.1f*Protection[ElementalWeapons->EquippedSlot()] : 1.f),Event,Source,Causer);
-    SoulHealth=FMath::Clamp(SoulHealth-Applied,0.f,100.f);
+    SoulHealth=FMath::Clamp(SoulHealth-Applied,0.f,SoulMaxHealth);
     if(SoulHealth<=0.f)ReturnToHub();
     return Applied;
 }
@@ -177,6 +198,6 @@ void AElementalFirstPersonCharacter::ReturnToHub()
     SetActorLocation(StartPosition,false,nullptr,ETeleportType::TeleportPhysics);
     if(Controller && GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")))
         Controller->SetControlRotation(FRotator(0,90,0));
-    SoulHealth=100.f;
+    SoulHealth=SoulMaxHealth;
     GraceUntil=GetWorld()->GetTimeSeconds()+3;
 }

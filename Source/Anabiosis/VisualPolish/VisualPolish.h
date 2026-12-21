@@ -74,7 +74,13 @@ public:
  TWeakObjectPtr<AActor> Shop;
  AActor* Objective(const FVector& Position) const;
  bool InteractGate(APawn* Player);
- static constexpr int32 StageCount=6;
+ static constexpr int32 StageCount=3;
+ bool CanExitGate() const { return Installed==StageCount && bBossDefeated; }
+ int32 RaidRemaining() const { return Raiders.Num(); }
+ bool HasBoss() const { return Boss.IsValid(); }
+ float BossHealthFraction() const;
+ int32 DefeatedRaiders=0;
+ int32 EnemyRegenSuppression=0;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> FlameFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> WaterFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> DemonHitFX;
@@ -95,6 +101,21 @@ protected:
 private:
  void SetupRepair();
  void UpdateRepair(float Dt);
+ void StartRaid();
+ ACharacter* SpawnGateEnemy(const FVector& Point, bool bFinalBoss);
+ UFUNCTION() void GateEnemyDestroyed(AActor* Actor);
+ struct FGateEnemy
+ {
+  TWeakObjectPtr<ACharacter> Actor;
+  float PreviousHealth=0;
+  float RecoverAt=0;
+ };
+ TArray<FGateEnemy> Raiders;
+ FGateEnemy BossState;
+ TWeakObjectPtr<ACharacter> Boss;
+ UPROPERTY() TSubclassOf<ACharacter> GateDemonClass;
+ bool bBossDefeated=false;
+ float NextBossAttempt=0;
  TArray<TWeakObjectPtr<AActor>> Fragments;
  TArray<TWeakObjectPtr<AActor>> Stages[StageCount];
  struct FGroundPatch
