@@ -604,13 +604,15 @@ void AVisualPolishDirector::Tick(float Dt)
    continue;
   }
   FString Name=C->GetClass()->GetPathName();
-  const bool Angel=Name.Contains(TEXT("EnemyAngel")),Demon=Name.Contains(TEXT("EnemyDemon"));
+  const bool Archer=Name.EndsWith(TEXT("BP_FlyingAngel_C"));
+  const bool Biter=Name.EndsWith(TEXT("BP_FlyingDemon_C"));
+  const bool Angel=Archer || Name.Contains(TEXT("EnemyAngel")),Demon=Biter || Name.Contains(TEXT("EnemyDemon"));
   if(!Angel && !Demon)continue;
   if(Demon)SpawnSigil(C);
   UEnemyVisualComponent* Visual=NewObject<UEnemyVisualComponent>(C);
   const bool Special=C->ActorHasTag(TEXT("FlyingAngel")) || C->ActorHasTag(TEXT("FastDemon"));
   // Named child Blueprints and explicit tags take priority. Existing untyped spawns alternate cosmetic presets.
-  const bool Variant=Special || Name.Contains(TEXT("Flying")) || Name.Contains(TEXT("Fast")) || (!Name.Contains(TEXT("Normal")) && (Angel ? AngelCount++ : DemonCount++)%2==1);
+  const bool Variant=!Biter && (Special || Name.Contains(TEXT("Flying")) || Name.Contains(TEXT("Fast")) || (!Name.Contains(TEXT("Normal")) && (Angel ? AngelCount++ : DemonCount++)%2==1));
   Visual->Style=Angel ? (Variant ? EEnemyVisualStyle::FlyingAngel:EEnemyVisualStyle::Angel) : (Variant ? EEnemyVisualStyle::FastDemon:EEnemyVisualStyle::Demon);
   Visual->OverrideMaterials=Angel ? (Variant ? FlyingAngelMaterials:AngelMaterials) : (Variant ? FastDemonMaterials:DemonMaterials);
   Visual->HitFX=Angel ? AngelHitFX:DemonHitFX;

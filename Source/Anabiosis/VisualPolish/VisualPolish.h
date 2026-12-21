@@ -44,6 +44,10 @@ private:
  UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Shield;
  UPROPERTY() TObjectPtr<UStaticMesh> Vigil;
  UPROPERTY() TObjectPtr<UStaticMesh> Gorget;
+ UPROPERTY() TObjectPtr<UStaticMesh> Archon;
+ UPROPERTY() TObjectPtr<UStaticMesh> ArchonWings;
+ UPROPERTY() TObjectPtr<UStaticMesh> Maw;
+ UPROPERTY() TObjectPtr<UStaticMesh> Scutes;
  UPROPERTY() TObjectPtr<UStaticMesh> Ram;
  UPROPERTY() TObjectPtr<UStaticMesh> Basalt;
  UPROPERTY() TObjectPtr<class UAnimSequence> Stand;

@@ -19,6 +19,14 @@
 UEnemyVisualComponent::UEnemyVisualComponent()
 {
     PrimaryComponentTick.bCanEverTick=true;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindArchon(TEXT("/Game/VisualPolish/Eclipse/SM_Archon"));
+    Archon=FindArchon.Object;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindArchonWings(TEXT("/Game/VisualPolish/Eclipse/SM_ArchonWings"));
+    ArchonWings=FindArchonWings.Object;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindMaw(TEXT("/Game/VisualPolish/Eclipse/SM_Maw"));
+    Maw=FindMaw.Object;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindScutes(TEXT("/Game/VisualPolish/Eclipse/SM_Scutes"));
+    Scutes=FindScutes.Object;
     PrimaryComponentTick.TickInterval=.033f;
     static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knight"));
     static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Float_Idle_1"));
@@ -69,20 +77,26 @@ UStaticMeshComponent* UEnemyVisualComponent::Ornament(UStaticMesh* Model,FName B
 void UEnemyVisualComponent::SetupVariant()
 {
     if(GetNetMode()==NM_DedicatedServer)return;
+    const bool Archer=GetOwner()->GetClass()->GetName()==TEXT("BP_FlyingAngel_C");
+    const bool Biter=GetOwner()->GetClass()->GetName()==TEXT("BP_FlyingDemon_C");
     Phase=GetOwner()->GetUniqueID()*.73f;
     const bool Ground=Style==EEnemyVisualStyle::Angel;
     if(Ground){Hover=Stand; Fly=Jog; Flinch=Stagger;}
     if((Ground || Style==EEnemyVisualStyle::FlyingAngel) && Knight && Hover && Fly && Flinch && Relic)
     {
         IsKnight=true;
+        if(!Archer)
+        {
         Mesh->SetAnimInstanceClass(nullptr);
         Mesh->SetSkeletalMeshAsset(Knight);
         Mesh->EmptyOverrideMaterials();
         Mesh->SetRelativeScale3D(FVector(Ground?.57f:.56f));
         Mesh->SetRelativeLocation(FVector(0,0,Ground?-26:-59));
         Mesh->PlayAnimation(Hover,true);
-        Crown=Ornament(Ground?Vigil:Halo,TEXT("head_x_04"));
-        Shoulders=Ornament(Ground?Gorget:Aegis,TEXT("spine_02_x_02"));
+        }
+        Crown=Ornament(Archer?Archon:(Ground?Vigil:Halo),TEXT("head_x_04"));
+        Shoulders=Ornament(Archer?ArchonWings:(Ground?Gorget:Aegis),TEXT("spine_02_x_02"));
+        if(Archer)Mesh->HideBoneByName(TEXT("Shield2"),EPhysBodyOp::PBO_None);
         if(Ground && Dawn)
         {
             Shield=Ornament(Dawn,TEXT("hand_l_035"));
@@ -92,7 +106,7 @@ void UEnemyVisualComponent::SetupVariant()
         for(int32 I=0;I<Mesh->GetNumMaterials();++I)
         {
             const bool Wing=I==5 || I==7, Gold=I==3 || I==4;
-            if(Ground && Wing)
+            if((Ground || Archer) && Wing)
             {
                 for(int LOD=0;LOD<Knight->GetLODNum();++LOD)Mesh->ShowMaterialSection(I,I,false,LOD);
             }
@@ -106,6 +120,12 @@ void UEnemyVisualComponent::SetupVariant()
     }
     if(Style==EEnemyVisualStyle::Demon)
     {
+        if(Biter)
+        {
+            Crown=Ornament(Maw,TEXT("HeadBase_JNT_07"));
+            Shoulders=Ornament(Scutes,TEXT("Spine_JNT_02_04"));
+            return;
+        }
         Mesh->SetRelativeScale3D(FVector(1.25,1.1,1.14));
         Mesh->SetRelativeLocation(FVector(0,0,-69));
         Crown=Ornament(Ram,TEXT("HeadBase_JNT_07"));
@@ -161,7 +181,7 @@ void UEnemyVisualComponent::ShowImpact(FVector Location)
     HitLight->SetWorldLocation(Location+Out*28);
     HitLight->SetIntensity(39000);
     const float Now=GetWorld()->GetTimeSeconds();
-    if(IsKnight && Now>ReactUntil+.5f)
+    if(IsKnight && Crown && Crown->GetStaticMesh()!=Archon && Now>ReactUntil+.5f)
     {
         Mesh->PlayAnimation(Flinch,false);
         ReactUntil=Now+FMath::Min(.42f,Flinch->GetPlayLength());
@@ -187,7 +207,7 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
     const float Speed=GetOwner()->GetVelocity().Size2D();
     const bool Travel=Speed>(Moving?18:55);
     if(Accent)Accent->SetVectorParameterValue(TEXT("Glow"),Glow*(.95f+.14f*FMath::Sin(Phase+Now*4)+Pulse*3));
-    if(IsKnight)
+    if(IsKnight && (!Crown || Crown->GetStaticMesh()!=Archon))
     {
         if(Now>=ReactUntil && (Travel!=Moving || ReactUntil>0))
         {
@@ -215,9 +235,9 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
     }
     if(Crown)
     {
-        Crown->SetWorldScale3D(FVector(IsKnight?1.25:1.22));
+        Crown->SetWorldScale3D(FVector(Crown->GetStaticMesh()==Archon?.83:Crown->GetStaticMesh()==Maw?.86:IsKnight?1.25:1.22));
         Crown->SetWorldLocationAndRotation(Mesh->GetSocketLocation(Crown->GetAttachSocketName())+
-            Facing.RotateVector(IsKnight?FVector(6,0,0):FVector(14,0,9)),
+            Facing.RotateVector(IsKnight?FVector(6,0,0):Crown->GetStaticMesh()==Maw?FVector(10,0,0):FVector(14,0,9)),
             Facing*FRotator(Travel?-12:0,0,0).Quaternion());
     }
     if(Shoulders)
@@ -248,6 +268,7 @@ void AVisualPolishDirector::ReviewCast()
    Cam->GetCameraComponent()->FieldOfView=52;
    PC->SetViewTarget(Cam);
   }
+  for(TActorIterator<AIslandAdvisor> Guide(GetWorld());Guide;++Guide)Guide->SetActorHiddenInGame(Index!=3);
   if(Models[Index])
   {
    const FString Name=Models[Index];
@@ -271,12 +292,12 @@ void AVisualPolishDirector::ReviewCast()
  float Dist=Index==3?640:Index==7?500:475;
  if(Index==7 && KeeperVisual.IsValid())KeeperVisual->SetWorldRotation(FRotator(0,-90,0));
  if(Index==3)Center.Z+=115;
- if(Index==7)Center.Z+=112;
+ if(Index==7){Center.Z+=112;Dist=580;}
  if(Index==2 || Index==6)
  {
   FVector Bounds;
   Target->GetActorBounds(false,Center,Bounds);
-  Dist=Index==6?330:400;
+  Dist=Index==6?405:370;
  }
  if(Index==2 || Index==6)
  {
