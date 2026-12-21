@@ -139,6 +139,8 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
     }
     if(I==17){Move(FVector(0,-1190,120),90);PC->SetControlRotation(FRotator(5,90,0));return;}
     if(I==18){Snap(TEXT("Restored.png"));return;}
+    if(I==19){Move(FVector(110,150,160),-100);return;}
+    if(I==20){Snap(TEXT("RestoredRear.png"));return;}
     UE_LOG(LogTemp,Display,TEXT("REPAIR complete=%d"),Installed==StageCount && !Gate->IsHidden() && Fragments.IsEmpty());
     PC->ConsoleCommand(TEXT("quit"));
 #endif

@@ -286,10 +286,15 @@ def sill():
             for ra,rb,m in [(188,195,brass),(195,220,iron),(220,227,gold)]:
                 q=[v(a,ra,30),v(b,ra,30),v(b,rb,30),v(a,rb,30)]
                 s.tri(q[0],q[1],q[2],m);s.tri(q[0],q[2],q[3],m)
-                for a0,b0 in [(0,1),(1,2),(2,3),(3,0)]:
-                    u,w=q[a0],q[b0]
-                    s.tri(u,add(u,(-60,0,0)),w,m)
-                    s.tri(w,add(u,(-60,0,0)),add(w,(-60,0,0)),m)
+                back=[add(vertex,(-60,0,0)) for vertex in q]
+                s.tri(back[0],back[2],back[1],m)
+                s.tri(back[0],back[3],back[2],m)
+                edges=[(1,2),(3,0)]
+                if ra==188:edges.append((0,1))
+                if rb==227:edges.append((2,3))
+                for i,k in edges:
+                    s.tri(q[i],back[i],q[k],m)
+                    s.tri(q[k],back[i],back[k],m)
             s.gem(v(a+.09,208,35),(6,7,7),sun if j%2 else gold,4)
         for j in range(3):
             s.rod((0,d*(193+j*14),114),(9,d*(204+j*17),166+j*15),14,2,brass if j==1 else iron,5)
