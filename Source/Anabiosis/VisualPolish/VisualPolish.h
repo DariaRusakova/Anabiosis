@@ -28,6 +28,7 @@ public:
  UPROPERTY(VisibleInstanceOnly,Category="Diagnostics") int32 DeathCount=0;
  UFUNCTION(BlueprintCallable, Category="Visual") void PlayHit(FVector Location);
  UFUNCTION(BlueprintCallable, Category="Visual") void PlayDeath();
+ void PlayFactionStrike();
 protected:
  virtual void BeginPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -46,6 +47,7 @@ private:
  UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Star;
  UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> HitLight;
  float PreviousHealth=-1,Flash=0,LastHitTime=-10;
+ double FactionStrikeAt=-10;
  bool Dead=false;
  UFUNCTION() void Damaged(AActor* Actor,float Damage,const UDamageType* Type,AController* Instigator,AActor* Causer);
  UFUNCTION() void Destroyed(AActor* Actor);
@@ -78,6 +80,8 @@ public:
  bool CanExitGate() const { return Installed==StageCount && bBossDefeated; }
  int32 RaidRemaining() const { return Raiders.Num(); }
  bool HasBoss() const { return Boss.IsValid(); }
+ bool IsAngelBoss() const;
+ static void ReadFactionTrust(const class AHUD* HUD,int32& Angel,int32& Demon);
  float BossHealthFraction() const;
  int32 DefeatedRaiders=0;
  int32 EnemyRegenSuppression=0;
@@ -102,7 +106,9 @@ private:
  void SetupRepair();
  void UpdateRepair(float Dt);
  void StartRaid();
- ACharacter* SpawnGateEnemy(const FVector& Point, bool bFinalBoss);
+ ACharacter* SpawnGateEnemy(const FVector& Point,TSubclassOf<ACharacter> EnemyClass,bool bFinalBoss);
+ void UpdateFactionCombat(float Dt);
+ void ReleaseFactionCombat();
  UFUNCTION() void GateEnemyDestroyed(AActor* Actor);
  struct FGateEnemy
  {
@@ -114,6 +120,20 @@ private:
  FGateEnemy BossState;
  TWeakObjectPtr<ACharacter> Boss;
  UPROPERTY() TSubclassOf<ACharacter> GateDemonClass;
+ UPROPERTY() TSubclassOf<ACharacter> GateAngelClass;
+ UPROPERTY() TSubclassOf<ACharacter> GateFastDemonClass;
+ UPROPERTY() TSubclassOf<ACharacter> GateFlyingAngelClass;
+ struct FFactionFight
+ {
+  TWeakObjectPtr<APawn> Target;
+  TWeakObjectPtr<class AAIController> Controller;
+  double NextMove=0, StrikeAt=0, NextAttack=0;
+  bool bRestoreActorTick=false, bPausedBrain=false, bIgnoredPlayer=false;
+ };
+ TMap<TWeakObjectPtr<ACharacter>,FFactionFight> FactionFights;
+ void ReleaseFactionFighter(ACharacter& Fighter,const FFactionFight& Fight);
+ float FactionScanRemaining=0;
+ TOptional<bool> bFinalBossAngel;
  bool bBossDefeated=false;
  float NextBossAttempt=0;
  TArray<TWeakObjectPtr<AActor>> Fragments;

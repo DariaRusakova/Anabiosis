@@ -116,6 +116,12 @@ AVisualPolishDirector::AVisualPolishDirector()
 {
  static ConstructorHelpers::FClassFinder<ACharacter> GateDemon(TEXT("/Game/VisualPolish/BP_EnemyDemonNormal"));
  GateDemonClass=GateDemon.Class;
+ static ConstructorHelpers::FClassFinder<ACharacter> GateAngel(TEXT("/Game/VisualPolish/BP_EnemyAngelNormal"));
+ static ConstructorHelpers::FClassFinder<ACharacter> FastDemon(TEXT("/Game/VisualPolish/BP_EnemyDemonFast"));
+ static ConstructorHelpers::FClassFinder<ACharacter> FlyingAngel(TEXT("/Game/Enemy/BP_FlyingAngel"));
+ GateAngelClass=GateAngel.Class;
+ GateFastDemonClass=FastDemon.Class;
+ GateFlyingAngelClass=FlyingAngel.Class;
  // Maps without placed VFX still need hard references for cooking and direct PIE.
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Fire(TEXT("/Game/VisualPolish/NS_FlameStream.NS_FlameStream"));
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Splash(TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));
@@ -229,6 +235,7 @@ void AVisualPolishDirector::BeginPlay()
 }
 void AVisualPolishDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
+ ReleaseFactionCombat();
  GetWorld()->RemoveOnActorSpawnedHandler(GameplaySpawnHandle);
  Super::EndPlay(Reason);
 }
@@ -384,6 +391,7 @@ void AVisualPolishDirector::Tick(float Dt)
  Super::Tick(Dt);
  UpdateGroundFire();
  if(Gate.IsValid())UpdateRepair(Dt);
+ UpdateFactionCombat(Dt);
 #if WITH_EDITOR
  if(FParse::Param(FCommandLine::Get(),TEXT("ReloadReview")))
  {

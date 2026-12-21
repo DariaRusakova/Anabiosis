@@ -362,9 +362,9 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             Text(X-123,83,FString::Printf(TEXT("НАЛЁТ   •   Осталось: %d"),Hub->RaidRemaining()),13,Ivory);
         }else if(Hub.IsValid() && Hub->HasBoss()){
             Frame(X-142,77,284,49,Ink,Ember);
-            Text(X-115,82,TEXT("СТРАЖ ПОРТАЛА"),13,Ivory);
+            Text(X-115,82,Hub->IsAngelBoss()?TEXT("АНГЕЛ-СТРАЖ"):TEXT("ДЕМОН-СТРАЖ"),13,Ivory);
             Box(X-122,105,244,9,Wine);
-            Box(X-122,105,244*Hub->BossHealthFraction(),9,Ember);
+            Box(X-122,105,244*Hub->BossHealthFraction(),9,Hub->IsAngelBoss()?Ice:Ember);
         }
         if(Tracked!=INDEX_NONE && QuestIds.Contains(Tracked)){
             Frame(25,OrderY,348,88,Ink,Bronze);
@@ -904,16 +904,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             auto Num=[H](FName Key){auto* P=FindFProperty<FIntProperty>(H->GetClass(),Key);return P?P->GetPropertyValue_InContainer(H):0;};
             auto Flag=[H](FName Key){auto* P=FindFProperty<FBoolProperty>(H->GetClass(),Key);return P && P->GetPropertyValue_InContainer(H);};
             H->bShowHUD=false;
-            for(auto* Component:H->GetComponents()){
-                if(Component->GetClass()->GetName()!=TEXT("BPC_Reputation_C"))continue;
-                auto Read=[Component](FName Name){
-                    auto* P=FindFProperty<FIntProperty>(Component->GetClass(),Name);
-                    return P?P->GetPropertyValue_InContainer(Component):0;
-                };
-                Trust[0]=Read(TEXT("AngelReputation"));
-                Trust[1]=Read(TEXT("DemonReputation"));
-                break;
-            }
+            AVisualPolishDirector::ReadFactionTrust(H,Trust[0],Trust[1]);
             // BPC_Reputation limits each side to 1000 points.
             const float Balance=FMath::Clamp((Trust[1]-Trust[0])/1000.f,-1.f,1.f);
             TrustBalance=Initialized?FMath::FInterpTo(TrustBalance,Balance,DT,12.f):Balance;

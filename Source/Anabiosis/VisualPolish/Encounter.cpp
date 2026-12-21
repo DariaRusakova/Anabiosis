@@ -105,6 +105,11 @@ void UEnemyVisualComponent::ShowImpact(FVector Location)
     HitLight->SetIntensity(39000);
 }
 
+void UEnemyVisualComponent::PlayFactionStrike()
+{
+    FactionStrikeAt=GetWorld()->GetTimeSeconds();
+}
+
 void UEnemyVisualComponent::UpdateVariant(float Dt)
 {
     const float Pulse=Flash/.18f;
@@ -129,6 +134,8 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
     const float Wave=FMath::Sin(Time*(Form==6?8:3)+Phase);
     Gait+=Dt*FMath::Clamp(Speed*.043f,0.f,17.f);
     const float Stride=Run*FMath::Sin(Gait);
+    const float AttackAge=static_cast<float>(Time-FactionStrikeAt);
+    const float Strike=FMath::SmoothStep(0.f,.21f,AttackAge)*(1.f-FMath::SmoothStep(.23f,.47f,AttackAge));
     static constexpr float HalfWidth[]={24,19,14,19,34,20,19,26};
     static constexpr float Scale[]={1.19f,1.f,.85f,1.42f,1.27f,1.02f,.66f,1.39f};
     const float Size=Scale[Form]*(A->ActorHasTag(TEXT("GateBoss"))?A->GetActorScale3D().Z:1.f);
@@ -149,7 +156,7 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
     else Facing=FRotator(0,A->GetActorRotation().Yaw,0);
     const float Lift=Air?7*Wave:NPC?2*Wave:3*FMath::Abs(Stride);
     Parts[0]->SetWorldLocationAndRotation(A->GetActorLocation()+FVector(0,0,Height+Lift),
-        Facing+FRotator(12*Pulse-Run*(Form==5?26:8),0,2*Stride));
+        Facing+FRotator(12*Pulse-Run*(Form==5?26:8)-12*Strike,0,2*Stride));
     Parts[0]->SetWorldScale3D(FVector(Size));
     Parts[1]->SetRelativeLocationAndRotation(FVector(Form==6?22:Form>=4?12:1,0,Form==6?34:54),
         FRotator(2*Wave,4*FMath::Sin(Time+Phase),0));
@@ -159,7 +166,7 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
         Parts[2+I]->SetRelativeScale3D(FVector(1,D,1));
         Parts[2+I]->SetRelativeLocationAndRotation(FVector(-10,0,30),FRotator(0,D*(Air?20*Wave:3*Wave),D*(Air?12*Wave:0)));
         Parts[4+I]->SetRelativeLocationAndRotation(FVector(0,D*W, NPC || Form==1 ? 25 : 36),
-            FRotator(NPC || Form==2?2*Wave:-24*Stride*D+3*Wave,0,0));
+            FRotator((NPC || Form==2?2*Wave:-24*Stride*D+3*Wave)-56*Strike*(I?1.f:.4f),0,0));
         Parts[6+I]->SetRelativeScale3D(FVector(1,D,1));
         Parts[6+I]->SetRelativeLocationAndRotation(FVector(0,D*W*.38,0),
             FRotator(Air?-14+D*8*Wave:32*Stride*D,0,0));

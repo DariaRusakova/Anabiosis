@@ -12,6 +12,7 @@
 #include "InputKeyEventArgs.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/DamageType.h"
+#include "GameFramework/HUD.h"
 #include "UObject/UnrealType.h"
 
 namespace
@@ -21,10 +22,13 @@ struct FEnemyHealth
     UActorComponent* Component=nullptr;
     FNumericProperty* Current=nullptr;
     FNumericProperty* Max=nullptr;
+    FNumericProperty* Legacy=nullptr;
 
     explicit FEnemyHealth(AActor* Enemy)
     {
         if(!Enemy)return;
+        if(Enemy->ActorHasTag(TEXT("GateBoss")) || Enemy->ActorHasTag(TEXT("GateRaider")))
+            Legacy=FindFProperty<FNumericProperty>(Enemy->GetClass(),TEXT("Health"));
         for(auto* Candidate:Enemy->GetComponents())
         {
             if(Candidate->GetClass()->GetFName()!=TEXT("BPC_Health_C"))continue;
@@ -38,7 +42,13 @@ struct FEnemyHealth
     bool IsValid() const { return Current && Max && Current->IsFloatingPoint() && Max->IsFloatingPoint(); }
     float Value() const { return Current->GetFloatingPointPropertyValue(Current->ContainerPtrToValuePtr<void>(Component)); }
     float Limit() const { return Max->GetFloatingPointPropertyValue(Max->ContainerPtrToValuePtr<void>(Component)); }
-    void SetValue(float Health) const { Current->SetFloatingPointPropertyValue(Current->ContainerPtrToValuePtr<void>(Component),Health); }
+    void SetValue(float Health) const
+    {
+        Current->SetFloatingPointPropertyValue(Current->ContainerPtrToValuePtr<void>(Component),Health);
+        // The inherited ground enemy also tracks health in its own damage graph.
+        if(Legacy && Legacy->IsFloatingPoint())
+            Legacy->SetFloatingPointPropertyValue(Legacy->ContainerPtrToValuePtr<void>(Component->GetOwner()),Health);
+    }
     void SetLimit(float Health) const { Max->SetFloatingPointPropertyValue(Max->ContainerPtrToValuePtr<void>(Component),Health); }
 };
 
@@ -141,17 +151,39 @@ bool AVisualPolishDirector::InteractGate(APawn* Player)
     return true;
 }
 
-ACharacter* AVisualPolishDirector::SpawnGateEnemy(const FVector& Point, bool bFinalBoss)
+void AVisualPolishDirector::ReadFactionTrust(const AHUD* HUD,int32& Angel,int32& Demon)
 {
-    UClass* Class=GateDemonClass.Get();
+    Angel=0;
+    Demon=0;
+    if(!HUD)return;
+    for(const auto* Component:HUD->GetComponents())
+    {
+        if(Component->GetClass()->GetFName()!=TEXT("BPC_Reputation_C"))continue;
+        const auto* AngelProperty=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("AngelReputation"));
+        const auto* DemonProperty=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("DemonReputation"));
+        if(AngelProperty)Angel=AngelProperty->GetPropertyValue_InContainer(Component);
+        if(DemonProperty)Demon=DemonProperty->GetPropertyValue_InContainer(Component);
+        return;
+    }
+}
+
+bool AVisualPolishDirector::IsAngelBoss() const
+{
+    return bFinalBossAngel.Get(false);
+}
+
+ACharacter* AVisualPolishDirector::SpawnGateEnemy(const FVector& Point,TSubclassOf<ACharacter> EnemyClass,bool bFinalBoss)
+{
+    UClass* Class=EnemyClass.Get();
     if(!Class)return nullptr;
     FHitResult Floor;
     const FVector Base=GetWorld()->LineTraceSingleByChannel(Floor,Point+FVector(0,0,300),Point-FVector(0,0,400),ECC_WorldStatic)
         ? Floor.ImpactPoint : Point;
     const auto* DefaultCapsule=Class->GetDefaultObject<ACharacter>()->GetCapsuleComponent();
     const float Scale=bFinalBoss?1.8f:1.f;
+    const float Flight=EnemyClass==GateFlyingAngelClass?150.f:0.f;
     const FTransform Spawn(FRotator(0,(Gate->GetActorLocation()-Base).Rotation().Yaw,0),
-        Base+FVector(0,0,DefaultCapsule->GetUnscaledCapsuleHalfHeight()*Scale+6),FVector(Scale));
+        Base+FVector(0,0,DefaultCapsule->GetUnscaledCapsuleHalfHeight()*Scale+6+Flight),FVector(Scale));
     auto* Enemy=GetWorld()->SpawnActorDeferred<ACharacter>(Class,Spawn,nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
     if(!Enemy)return nullptr;
     Enemy->Tags.AddUnique(bFinalBoss?TEXT("GateBoss"):TEXT("GateRaider"));
@@ -163,6 +195,10 @@ ACharacter* AVisualPolishDirector::SpawnGateEnemy(const FVector& Point, bool bFi
         Health.SetLimit(450);
         Health.SetValue(450);
     }
+    if(EnemyClass==GateFastDemonClass)
+    {
+        Enemy->GetCharacterMovement()->MaxWalkSpeed*=1.3f;
+    }
     Enemy->OnDestroyed.AddDynamic(this,&AVisualPolishDirector::GateEnemyDestroyed);
     return Enemy;
 }
@@ -170,14 +206,19 @@ ACharacter* AVisualPolishDirector::SpawnGateEnemy(const FVector& Point, bool bFi
 void AVisualPolishDirector::StartRaid()
 {
     const FVector Center=Gate->GetActorLocation();
-    static const FVector Offsets[]={{-740,-900,0},{720,-930,0},{-760,220,0},{690,220,0},{0,-1230,0}};
+    static const FVector Offsets[]={{-600,-900,0},{-170,-880,0},{415,-1040,0},{710,-970,0},{0,-1290,0}};
+    const TSubclassOf<ACharacter> Classes[]={
+        GateDemonClass,GateAngelClass,Installed>=2?GateFastDemonClass:GateAngelClass,
+        Installed==3?GateFlyingAngelClass:GateAngelClass,GateFastDemonClass};
+    int32 Angels=0;
     for(int32 Index=0;Index<Installed+2;++Index)
-        if(auto* Enemy=SpawnGateEnemy(FVector(Center.X,Center.Y,0)+Offsets[Index],false))
+        if(auto* Enemy=SpawnGateEnemy(FVector(Center.X,Center.Y,0)+Offsets[Index],Classes[Index],false))
         {
+            Angels+=Enemy->ActorHasTag(TEXT("Angel"));
             const FEnemyHealth Health(Enemy);
             Raiders.Add({Enemy,Health.IsValid()?Health.Value():0.f,static_cast<float>(GetWorld()->GetTimeSeconds())+4.f});
         }
-    UE_LOG(LogTemp,Display,TEXT("GATE raid stage=%d spawned=%d"),Installed,Raiders.Num());
+    UE_LOG(LogTemp,Display,TEXT("GATE raid stage=%d angels=%d demons=%d"),Installed,Angels,Raiders.Num()-Angels);
 }
 
 void AVisualPolishDirector::GateEnemyDestroyed(AActor* Actor)
@@ -192,7 +233,10 @@ void AVisualPolishDirector::GateEnemyDestroyed(AActor* Actor)
         NextBossAttempt=GetWorld()->GetTimeSeconds()+2.f;
         return;
     }
-    if(Killed)++DefeatedRaiders;
+    if(Killed)
+        if(const auto* PlayerKill=FindFProperty<FBoolProperty>(Health.Component->GetClass(),TEXT("PlayerKill"));
+            PlayerKill && PlayerKill->GetPropertyValue_InContainer(Health.Component))
+            ++DefeatedRaiders;
     Raiders.RemoveAll([Actor](const FGateEnemy& Entry){return Entry.Actor.Get(true)==Actor;});
 }
 
@@ -210,9 +254,17 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
     {
         NextBossAttempt=Now+2.f;
         const FVector Center=Gate->GetActorLocation();
-        Boss=SpawnGateEnemy(FVector(Center.X+430,Center.Y-810,0),true);
+        if(!bFinalBossAngel.IsSet())
+        {
+            int32 Angels=0,Demons=0;
+            const auto* PC=GetWorld()->GetFirstPlayerController();
+            ReadFactionTrust(PC?PC->GetHUD():nullptr,Angels,Demons);
+            bFinalBossAngel=Demons>Angels;
+            UE_LOG(LogTemp,Display,TEXT("GATE trust angels=%d demons=%d angelBoss=%d"),Angels,Demons,IsAngelBoss());
+        }
+        Boss=SpawnGateEnemy(FVector(Center.X+430,Center.Y-810,0),IsAngelBoss()?GateAngelClass:GateDemonClass,true);
         BossState={Boss,450,Now+4.f};
-        UE_LOG(LogTemp,Display,TEXT("GATE boss=%d"),Boss.IsValid());
+        UE_LOG(LogTemp,Display,TEXT("GATE boss=%d faction=%s"),Boss.IsValid(),IsAngelBoss()?TEXT("Angel"):TEXT("Demon"));
     }
     auto Recover=[this,Now,Dt](FGateEnemy& Entry)
     {
@@ -234,6 +286,18 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
     auto* Hero=UGameplayStatics::GetPlayerCharacter(this,0);
     if(!Hero || !PC || !Shop.IsValid())return;
     Hero->SetCanBeDamaged(false);
+    const bool bFactionReview=FParse::Param(FCommandLine::Get(),TEXT("FactionReview"));
+    const bool bDemonFavor=FParse::Param(FCommandLine::Get(),TEXT("DemonFavor"));
+    const bool bAngelFavor=FParse::Param(FCommandLine::Get(),TEXT("AngelFavor"));
+    if(bFactionReview && ReviewStep==0 && PC->GetHUD())
+        for(auto* Component:PC->GetHUD()->GetComponents())
+            if(Component->GetClass()->GetFName()==TEXT("BPC_Reputation_C"))
+            {
+                if(auto* Rep=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("DemonReputation")))
+                    Rep->SetPropertyValue_InContainer(Component,bDemonFavor?350:0);
+                if(auto* Rep=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("AngelReputation")))
+                    Rep->SetPropertyValue_InContainer(Component,bAngelFavor?350:0);
+            }
     if(SmokeStage==1)
     {
         PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::F,IE_Released,FPlatformTime::Cycles64()));
@@ -241,7 +305,7 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
         SmokeStage=0;
     }
     SmokeElapsed+=Dt;
-    if(SmokeElapsed<1.1)return;
+    if(SmokeElapsed<(bFactionReview && Installed==1 && !Raiders.IsEmpty()?3.25f:1.1f))return;
     SmokeElapsed=0;
     int I=ReviewStep++;
     auto Snap=[](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/Name,true,false);};
@@ -258,16 +322,42 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
     if(!Raiders.IsEmpty() || Boss.IsValid())
     {
         const auto Targets=Raiders;
+        if(bFactionReview && Installed==1)
+        {
+            bool bAngelHurt=false,bDemonHurt=false;
+            for(const auto& Entry:Targets)
+                if(auto* Enemy=Entry.Actor.Get())
+                {
+                    const FEnemyHealth Health(Enemy);
+                    if(Health.IsValid() && Health.Value()<Health.Limit())
+                    {
+                        bAngelHurt|=Enemy->ActorHasTag(TEXT("Angel"));
+                        bDemonHurt|=Enemy->ActorHasTag(TEXT("Demon"));
+                    }
+                }
+            UE_LOG(LogTemp,Display,TEXT("FACTION mutual damage angels=%d demons=%d"),bAngelHurt,bDemonHurt);
+            ensureAlways(bAngelHurt && bDemonHurt);
+        }
         for(const auto& Entry:Targets)
             if(auto* Enemy=Entry.Actor.Get())UGameplayStatics::ApplyDamage(Enemy,10000.f,PC,Hero,UDamageType::StaticClass());
         if(Boss.IsValid())
         {
             ensureAlways(!CanExitGate());
+            if(bFactionReview)
+                ensureAlways(Boss->ActorHasTag(bDemonFavor?TEXT("Angel"):TEXT("Demon")));
             UE_LOG(LogTemp,Display,TEXT("GATE locked with boss controller=%d scale=%.2f hp=%.2f"),
                 Boss->GetController()!=nullptr,Boss->GetActorScale3D().X,BossHealthFraction());
             if(I==11 && SmokeStage==0){
                 Move(Boss->GetActorLocation()+FVector(0,-490,15),90);
-                Snap(TEXT("GateBoss.png"));
+                if(bFactionReview)
+                {
+                    UGameplayStatics::ApplyDamage(Boss.Get(),120.f,PC,Hero,UDamageType::StaticClass());
+                    const bool bSurvived=Boss.IsValid() && BossHealthFraction()>.5f && BossHealthFraction()<1.f;
+                    UE_LOG(LogTemp,Display,TEXT("FACTION boss survived 120 damage=%d"),bSurvived);
+                    ensureAlways(bSurvived);
+                    Snap(bDemonFavor?TEXT("GateAngelBoss.png"):TEXT("GateDemonBoss.png"));
+                }
+                else Snap(TEXT("GateBoss.png"));
                 SmokeStage=2;
                 --ReviewStep;
                 return;
@@ -284,6 +374,14 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
         if(!Target){PC->ConsoleCommand(TEXT("quit"));return;}
         FVector P=Target->GetActorLocation()+FVector(0,-145,Return?-132:6);
         Move(P,90);
+        if(bFactionReview)
+        {
+            const bool Interacted=InteractGate(Hero);
+            ensureAlways(Interacted);
+            UE_LOG(LogTemp,Display,TEXT("FACTION interaction=%d installed=%d carrying=%d"),Interacted,Installed,Carrying);
+            if(!Interacted)PC->ConsoleCommand(TEXT("quit"));
+            return;
+        }
         PC->InputKey(FInputKeyEventArgs(nullptr,INPUTDEVICEID_NONE,EKeys::F,IE_Pressed,FPlatformTime::Cycles64()));
         SmokeStage=1;
         return;
