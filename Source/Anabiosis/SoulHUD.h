@@ -35,7 +35,8 @@ private:
     FString Lock(int32 Index) const;
     int32 HitButton(FVector2D) const;
     TWeakObjectPtr<APawn> Player;
-    TWeakObjectPtr<AActor> Portal, Giver;
+    TWeakObjectPtr<AActor> Shop, Giver;
+    TWeakObjectPtr<class AVisualPolishDirector> Hub;
     float GiverDistance=0;
     int32 Previous[2]={};
     bool Initialized=false;

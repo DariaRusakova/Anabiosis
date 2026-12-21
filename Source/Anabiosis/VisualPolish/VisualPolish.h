@@ -36,44 +36,15 @@ private:
  void SetupVariant();
  void UpdateVariant(float Dt);
  void ShowImpact(FVector Location);
- UPROPERTY() TObjectPtr<class USkeletalMesh> Knight;
- UPROPERTY() TObjectPtr<class UAnimSequence> Hover;
- UPROPERTY() TObjectPtr<class UAnimSequence> Fly;
- UPROPERTY() TObjectPtr<class UAnimSequence> Flinch;
- UPROPERTY() TObjectPtr<UStaticMesh> Dawn;
- UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Shield;
- UPROPERTY() TObjectPtr<UStaticMesh> Vigil;
- UPROPERTY() TObjectPtr<UStaticMesh> Gorget;
- UPROPERTY() TObjectPtr<UStaticMesh> Archon;
- UPROPERTY() TObjectPtr<UStaticMesh> ArchonWings;
- UPROPERTY() TObjectPtr<UStaticMesh> Maw;
- UPROPERTY() TObjectPtr<UStaticMesh> Scutes;
- UPROPERTY() TObjectPtr<UStaticMesh> Ram;
- UPROPERTY() TObjectPtr<UStaticMesh> Basalt;
- UPROPERTY() TObjectPtr<class UAnimSequence> Stand;
- UPROPERTY() TObjectPtr<class UAnimSequence> Jog;
- UPROPERTY() TObjectPtr<class UAnimSequence> Stagger;
- UPROPERTY() TObjectPtr<UStaticMesh> Crest;
- UPROPERTY() TObjectPtr<UStaticMesh> Mantle;
- UPROPERTY() TObjectPtr<UStaticMesh> Halo;
- UPROPERTY() TObjectPtr<UStaticMesh> Aegis;
- UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Shoulders;
- class UStaticMeshComponent* Ornament(UStaticMesh* Model,FName Bone);
+ UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Forms;
+ UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> Parts;
+ FRotator Facing=FRotator::ZeroRotator;
+ int32 Form=0;
+ float Phase=0,Gait=0;
  UPROPERTY() TObjectPtr<UStaticMesh> Quad;
  UPROPERTY() TObjectPtr<UMaterialInterface> ImpactStar;
  UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Star;
- UPROPERTY() TObjectPtr<class UAnimSequence> Scuttle;
- UPROPERTY() TObjectPtr<class UAnimSequence> Stalk;
- UPROPERTY() TObjectPtr<UMaterialInterface> Relic;
  UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> HitLight;
- UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Accent;
- UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Crown;
- FLinearColor Glow;
- float Phase=0,ReactUntil=0;
- bool Moving=false,IsKnight=false;
- UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Mesh;
- UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;
- FVector BaseLocation=FVector::ZeroVector;
  float PreviousHealth=-1,Flash=0,LastHitTime=-10;
  bool Dead=false;
  UFUNCTION() void Damaged(AActor* Actor,float Damage,const UDamageType* Type,AController* Instigator,AActor* Causer);
@@ -97,6 +68,13 @@ class ANABIOSIS_API AVisualPolishDirector : public AActor
 public:
  AVisualPolishDirector();
  static AVisualPolishDirector* ForEffects(UWorld* World);
+ int32 Installed=0;
+ bool Carrying=false;
+ TWeakObjectPtr<AActor> Gate;
+ TWeakObjectPtr<AActor> Shop;
+ AActor* Objective(const FVector& Position) const;
+ bool InteractGate(APawn* Player);
+ static constexpr int32 StageCount=6;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> FlameFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> WaterFX;
  UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Effects") TObjectPtr<UNiagaraSystem> DemonHitFX;
@@ -115,6 +93,10 @@ protected:
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  virtual void Tick(float Dt) override;
 private:
+ void SetupRepair();
+ void UpdateRepair(float Dt);
+ TArray<TWeakObjectPtr<AActor>> Fragments;
+ TArray<TWeakObjectPtr<AActor>> Stages[StageCount];
  struct FGroundPatch
  {
   FVector Center;
@@ -123,8 +105,6 @@ private:
   TWeakObjectPtr<class UPointLightComponent> Glow;
  };
  TArray<FGroundPatch> Burning;
- TWeakObjectPtr<UStaticMeshComponent> KeeperVisual;
- UPROPERTY() TObjectPtr<UStaticMesh> KeeperModel;
  UPROPERTY() TObjectPtr<UNiagaraSystem> GroundFireFX;
  void RegisterGroundFire(AActor* Source);
  void UpdateGroundFire();

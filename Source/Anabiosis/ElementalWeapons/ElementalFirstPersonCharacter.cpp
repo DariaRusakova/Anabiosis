@@ -175,6 +175,8 @@ void AElementalFirstPersonCharacter::ReturnToHub()
     ElementalWeapons->CancelForMenu();
     GetCharacterMovement()->StopMovementImmediately();
     SetActorLocation(StartPosition,false,nullptr,ETeleportType::TeleportPhysics);
+    if(Controller && GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")))
+        Controller->SetControlRotation(FRotator(0,90,0));
     SoulHealth=100.f;
     GraceUntil=GetWorld()->GetTimeSeconds()+3;
 }

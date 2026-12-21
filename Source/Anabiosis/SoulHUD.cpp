@@ -1,4 +1,5 @@
 #include "SoulHUD.h"
+#include "VisualPolish/VisualPolish.h"
 #include "SoulLoadingScreen.h"
 #include "MoviePlayer.h"
 #include "Framework/Application/SlateApplication.h"
@@ -281,7 +282,32 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
             Box(X-2,Y-2,5,5,Coal);Box(X-1,Y-1,3,3,Ivory);
             Frame(X-156,H-81,312,44,Ink,Near?Gold:Bronze);
             Gem(X-138,H-59,5,Gold);Gem(X+138,H-59,5,Gold);
-            Text(X-120,H-70,NoticeTime>0?Notice:Giver.IsValid() && GiverDistance<=300 && !Active && !Completed?TEXT("[ E ]   Поговорить с ангелом"):Near?TEXT("[ B ]   Магазин у портала"):FString::Printf(TEXT("Магазин у портала   •   %.0f м"),Distance/100),13,Ivory);
+            FString Prompt=Near?TEXT("[ B ]   Открыть лавку"):Shop.IsValid()?FString::Printf(TEXT("Лавка   •   %.0f м"),Distance/100):TEXT("Исследуйте острова");
+            if(Giver.IsValid() && GiverDistance<=300 && !Active && !Completed)Prompt=TEXT("[ E ]   Поговорить с ангелом");
+            if(Hub.IsValid() && Hub->Gate.IsValid())
+            {
+                const bool Done=Hub->Installed==Hub->StageCount;
+                AActor* Target=Hub->Objective(Player->GetActorLocation());
+                Frame(X-164,88,328,39,Ink,Bronze);
+                Text(X-148,96,Done?TEXT("ПОРТАЛ ВОССТАНОВЛЕН"):FString::Printf(TEXT("ПОРТАЛ   %d / %d"),Hub->Installed,Hub->StageCount),13,Gold);
+                if(!Done)
+                {
+                    for(int J=0;J<Hub->StageCount;J++)Gem(X+20+J*23,107,6,J<Hub->Installed?Gold:J==Hub->Installed && Hub->Carrying?Ice:Wine);
+                    if(Target)
+                    {
+                        const FVector Delta=Target->GetActorLocation()-Player->GetActorLocation();
+                        const float Yaw=FMath::FindDeltaAngleDegrees(float(Player->GetControlRotation().Yaw),float(Delta.Rotation().Yaw));
+                        const TCHAR* Dir=FMath::Abs(Yaw)<12 ? TEXT("ВПЕРЁД") : FMath::Abs(Yaw)>155 ? TEXT("СЗАДИ") : Yaw<0?TEXT("СЛЕВА"):TEXT("СПРАВА");
+                        const float M=Delta.Size()/100;
+                        Text(X-139,132,FString::Printf(TEXT("%s   •   %s   %.0f м"),Hub->Carrying?TEXT("К ПОРТАЛУ"):TEXT("ДЕТАЛЬ"),Dir,M),12,Ivory);
+                        if(M<=(Hub->Carrying?3.4f:2.15f))
+                            Prompt=Hub->Carrying?TEXT("[ F ]   Установить деталь"):TEXT("[ F ]   Подобрать деталь");
+                    }
+                }
+                else if(FVector::Dist(Player->GetActorLocation(),Target->GetActorLocation())<340)
+                    Prompt=TEXT("[ F ]   Выйти из анабиоза");
+            }
+            Text(X-120,H-70,NoticeTime>0?Notice:Prompt,13,Ivory);
         }
         return L;
     }
@@ -327,7 +353,7 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         return L;
     }
     Seal(Skull,X+47,Y+1,3);
-    Text(X+103,Y, TEXT("МАГАЗИН ПОРТАЛА"),20,Ivory);
+    Text(X+103,Y, TEXT("ЛАВКА ДУШ"),20,Ivory);
     Seal(Coin,X+543,Y+15,3);Text(X+597,Y+20,FString::Printf(TEXT("%d МОНЕТ"),Coins),15,Gold);
     Text(X+36,Y+74,TEXT("Защита действует, пока оружие в руках."),14,Ash);
     for(int i=0;i<2;i++){
@@ -571,7 +597,8 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         for(int I=0;I<2;I++)Pawn->Protection[I]=Levels[I]-1;
         for(TActorIterator<AActor> It(GetWorld());It;++It)
             {
-                if(It->ActorHasTag(TEXT("SoulShop")) || It->GetClass()->GetName()==TEXT("BP_Portal_C")) Portal=*It;
+                if(It->ActorHasTag(TEXT("SoulShop")))Shop=*It;
+                if(auto* Director=Cast<AVisualPolishDirector>(*It))Hub=Director;
                 if(It->GetClass()->GetName()==TEXT("BP_QuestAngel_C")) Giver=*It;
             }
     }
@@ -579,9 +606,8 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
     Slot=Pawn->ElementalWeapons->EquippedSlot();
     HP=Pawn->SoulHealth;
     NoticeTime-=DT;
-    // Base ring in setup_visual_polish.py. A placed shop overrides the anchor.
-    Distance=FVector::Distance(Pawn->GetActorLocation(),Portal.IsValid()?Portal->GetActorLocation():FVector(0,1200,300));
-    Near=Distance<=450;
+    Distance=Shop.IsValid()?FVector::Distance(Pawn->GetActorLocation(),Shop->GetActorLocation()):MAX_flt;
+    Near=Distance<=315;
     if(!Open){
         if(AHUD* H=PC->GetHUD()){
             auto Num=[H](FName Key){auto* P=FindFProperty<FIntProperty>(H->GetClass(),Key);return P?P->GetPropertyValue_InContainer(H):0;};
@@ -618,6 +644,19 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 NoticeTime=1.6f;
             }
         }
+        if(Hub.IsValid() && Hub->Gate.IsValid() && !PC->bShowMouseCursor && !UGameplayStatics::IsGamePaused(this) && PC->WasInputKeyJustPressed(EKeys::F))
+        {
+            if(Hub->Installed==Hub->StageCount && FVector::Dist(Pawn->GetActorLocation(),Hub->Gate->GetActorLocation())<340)
+            {
+                UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/L_Main_menu"));
+                return;
+            }
+            if(Hub->InteractGate(Pawn))
+            {
+                Notice=Hub->Carrying?TEXT("Деталь получена"):Hub->Installed==Hub->StageCount?TEXT("Портал восстановлен"):TEXT("Деталь установлена");
+                NoticeTime=1.45f;
+            }
+        }
         if(PC->WasInputKeyJustPressed(EKeys::E))OpenQuest();
         if(!Offer && Near && PC->WasInputKeyJustPressed(EKeys::B)) Toggle();
     }
@@ -639,7 +678,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         if(TestFrame==6)Shot(TEXT("TrustIdle.png"));
         if(TestFrame==8){
             Pawn->GetCharacterMovement()->DisableMovement();
-            Pawn->SetActorLocation(FVector(0,-250,170));
+            Pawn->SetActorLocation(Giver.IsValid()?Giver->GetActorLocation()+FVector(0,-210,100):Pawn->GetActorLocation());
             UGameplayStatics::ApplyDamage(Pawn,15,PC,Pawn,nullptr);
         }
         if(TestFrame==12)Key(EKeys::E,true);
@@ -656,7 +695,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
         if(TestFrame==25)Shot(TEXT("ShopOffer.png"));
         if(TestFrame==32){
             UE_LOG(LogTemp,Display,TEXT("SHOP active %d offer %d"),Active,Offer);
-            Pawn->SetActorLocation(FVector(0,1030,310));
+            Pawn->SetActorLocation(Shop.IsValid()?Shop->GetActorLocation()+FVector(0,-200,100):Pawn->GetActorLocation());
         }
         if(TestFrame==38) Shot(TEXT("ShopHUD.png"));
         if(TestFrame==42)Key(EKeys::B,true);

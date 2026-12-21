@@ -2,6 +2,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "IslandArt.h"
+#include "Components/CapsuleComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -19,127 +20,49 @@
 UEnemyVisualComponent::UEnemyVisualComponent()
 {
     PrimaryComponentTick.bCanEverTick=true;
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindArchon(TEXT("/Game/VisualPolish/Eclipse/SM_Archon"));
-    Archon=FindArchon.Object;
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindArchonWings(TEXT("/Game/VisualPolish/Eclipse/SM_ArchonWings"));
-    ArchonWings=FindArchonWings.Object;
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindMaw(TEXT("/Game/VisualPolish/Eclipse/SM_Maw"));
-    Maw=FindMaw.Object;
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> FindScutes(TEXT("/Game/VisualPolish/Eclipse/SM_Scutes"));
-    Scutes=FindScutes.Object;
-    PrimaryComponentTick.TickInterval=.033f;
-    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knight"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Float_Idle_1"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> Move(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Fly"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> Hit(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Float_Damage_1"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> GroundIdle(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Stand_Idle"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> GroundMove(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Stand_Run"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> GroundHit(TEXT("/Game/assets/lowpoly_angel_knight/SkeletalMeshes/lowpoly_angel_knightroot_Stand_Damage"));
-    Stand=GroundIdle.Object; Jog=GroundMove.Object; Stagger=GroundHit.Object;
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Visor(TEXT("/Game/VisualPolish/Eclipse/SM_Vigil"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Collar(TEXT("/Game/VisualPolish/Eclipse/SM_Gorget"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Curl(TEXT("/Game/VisualPolish/Eclipse/SM_Ram"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Rock(TEXT("/Game/VisualPolish/Eclipse/SM_Basalt"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Disk(TEXT("/Game/VisualPolish/Eclipse/SM_Dawn"));
-    Dawn=Disk.Object;
-    Vigil=Visor.Object; Gorget=Collar.Object; Ram=Curl.Object; Basalt=Rock.Object;
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Horns(TEXT("/Game/VisualPolish/Eclipse/SM_Viper"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Wings(TEXT("/Game/VisualPolish/Eclipse/SM_Barbs"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Sun(TEXT("/Game/VisualPolish/Eclipse/SM_Seraph"));
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Plate(TEXT("/Game/VisualPolish/Eclipse/SM_Aegis"));
-    Mantle=Wings.Object; Halo=Sun.Object; Aegis=Plate.Object;
-    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Finish(TEXT("/Game/VisualPolish/Encounter/M_Relic"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spark(TEXT("/Game/VisualPolish/Encounter/M_ImpactStar"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> Run(TEXT("/Game/assets/blood_demon_1/SkeletalMeshes/blood_demon_1Demon_Moving"));
-    static ConstructorHelpers::FObjectFinder<UAnimSequence> Wait(TEXT("/Game/assets/blood_demon_1/SkeletalMeshes/blood_demon_1Demon_Idle"));
-    Scuttle=Run.Object; Stalk=Wait.Object; Quad=Plane.Object; ImpactStar=Spark.Object;
-    Knight=Body.Object; Hover=Idle.Object; Fly=Move.Object; Flinch=Hit.Object;
-    Crest=Horns.Object; Relic=Finish.Object;
-}
-
-UStaticMeshComponent* UEnemyVisualComponent::Ornament(UStaticMesh* Model,FName Bone)
-{
-    if(!Model || Mesh->GetBoneIndex(Bone)==INDEX_NONE)return nullptr;
-    auto* Part=NewObject<UStaticMeshComponent>(GetOwner());
-    Part->SetStaticMesh(Model);
-    Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Part->SetCanEverAffectNavigation(false);
-    Part->SetCastShadow(false);
-    Part->SetupAttachment(Mesh,Bone);
-    // Follow bone translation without inheriting the source rig's axes or import scale.
-    Part->SetAbsolute(false,true,true);
-    Part->SetWorldRotation(GetOwner()->GetActorQuat());
-    Part->RegisterComponent();
-    return Part;
+    Quad=Plane.Object; ImpactStar=Spark.Object;
+    for(const TCHAR* Name:{TEXT("Custodian"),TEXT("Herald"),TEXT("Sagitta"),TEXT("Sibyl"),TEXT("Siege"),TEXT("Razor"),TEXT("Gnasher"),TEXT("Notary")})
+        for(const TCHAR* Kind:{TEXT("Torso"),TEXT("Mask"),TEXT("Wing"),TEXT("Left"),TEXT("Right"),TEXT("Leg")})
+        {
+            const FString Path=FString::Printf(TEXT("/Game/VisualPolish/Eclipse/SM_%s%s"),Name,Kind);
+            Forms.Add(ConstructorHelpers::FObjectFinder<UStaticMesh>(*Path).Object);
+        }
 }
 
 void UEnemyVisualComponent::SetupVariant()
 {
     if(GetNetMode()==NM_DedicatedServer)return;
-    const bool Archer=GetOwner()->GetClass()->GetName()==TEXT("BP_FlyingAngel_C");
-    const bool Biter=GetOwner()->GetClass()->GetName()==TEXT("BP_FlyingDemon_C");
-    Phase=GetOwner()->GetUniqueID()*.73f;
-    const bool Ground=Style==EEnemyVisualStyle::Angel;
-    if(Ground){Hover=Stand; Fly=Jog; Flinch=Stagger;}
-    if((Ground || Style==EEnemyVisualStyle::FlyingAngel) && Knight && Hover && Fly && Flinch && Relic)
+    auto* A=GetOwner();
+    const FName Class=A->GetClass()->GetFName();
+    Form=A->IsA<AIslandAdvisor>()?3:Class==TEXT("BP_QuestDemon_C")?7:
+        Class==TEXT("BP_FlyingAngel_C")?2:Class==TEXT("BP_FlyingDemon_C")?6:
+        Style==EEnemyVisualStyle::Angel?0:Style==EEnemyVisualStyle::FlyingAngel?1:Style==EEnemyVisualStyle::Demon?4:5;
+    for(int I=0;I<6;I++)if(!Forms.IsValidIndex(Form*6+I) || !Forms[Form*6+I])return;
+    if(auto* Skin=A->FindComponentByClass<USkeletalMeshComponent>())
     {
-        IsKnight=true;
-        if(!Archer)
-        {
-        Mesh->SetAnimInstanceClass(nullptr);
-        Mesh->SetSkeletalMeshAsset(Knight);
-        Mesh->EmptyOverrideMaterials();
-        Mesh->SetRelativeScale3D(FVector(Ground?.57f:.56f));
-        Mesh->SetRelativeLocation(FVector(0,0,Ground?-26:-59));
-        Mesh->PlayAnimation(Hover,true);
-        }
-        Crown=Ornament(Archer?Archon:(Ground?Vigil:Halo),TEXT("head_x_04"));
-        Shoulders=Ornament(Archer?ArchonWings:(Ground?Gorget:Aegis),TEXT("spine_02_x_02"));
-        if(Archer)Mesh->HideBoneByName(TEXT("Shield2"),EPhysBodyOp::PBO_None);
-        if(Ground && Dawn)
-        {
-            Shield=Ornament(Dawn,TEXT("hand_l_035"));
-            if(Shield)Mesh->HideBoneByName(TEXT("Shield2"),EPhysBodyOp::PBO_None);
-        }
-        Glow=FLinearColor(165,300,480);
-        for(int32 I=0;I<Mesh->GetNumMaterials();++I)
-        {
-            const bool Wing=I==5 || I==7, Gold=I==3 || I==4;
-            if((Ground || Archer) && Wing)
-            {
-                for(int LOD=0;LOD<Knight->GetLODNum();++LOD)Mesh->ShowMaterialSection(I,I,false,LOD);
-            }
-            auto* M=Mesh->CreateDynamicMaterialInstance(I,Relic);
-            if(!M)continue;
-            M->SetVectorParameterValue(TEXT("Enamel"),Wing?FLinearColor(.85,.94,1):
-                Gold?(Ground?FLinearColor(.72,.68,.55):FLinearColor(.87,.5,.12)):FLinearColor(.035,.055,.13));
-            M->SetVectorParameterValue(TEXT("Glow"),Wing?Glow:Gold?(Ground?FLinearColor(64,54,42):FLinearColor(100,40,4)):FLinearColor(5,9,22));
-            if(I==5)Accent=M;
-        }
+        Skin->SetVisibility(false,false);
+        Skin->SetHiddenInGame(true,false);
     }
-    if(Style==EEnemyVisualStyle::Demon)
+    if(Form==3)
+        for(auto* Old:TInlineComponentArray<UStaticMeshComponent*>(A))Old->SetVisibility(false,false);
+    for(int Part:{0,1,2,2,3,4,5,5})
     {
-        if(Biter)
-        {
-            Crown=Ornament(Maw,TEXT("HeadBase_JNT_07"));
-            Shoulders=Ornament(Scutes,TEXT("Spine_JNT_02_04"));
-            return;
-        }
-        Mesh->SetRelativeScale3D(FVector(1.25,1.1,1.14));
-        Mesh->SetRelativeLocation(FVector(0,0,-69));
-        Crown=Ornament(Ram,TEXT("HeadBase_JNT_07"));
-        Shoulders=Ornament(Basalt,TEXT("Spine_JNT_02_04"));
+        auto* Piece=NewObject<UStaticMeshComponent>(A);
+        A->AddInstanceComponent(Piece);
+        Piece->SetStaticMesh(Forms[Form*6+Part]);
+        Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Piece->SetCanEverAffectNavigation(false);
+        Piece->SetReceivesDecals(false);
+        Piece->SetupAttachment(Parts.IsEmpty()?A->GetRootComponent():Parts[0].Get());
+        if(Parts.IsEmpty())Piece->SetAbsolute(false,true,true);
+        Piece->RegisterComponent();
+        Parts.Add(Piece);
     }
-    if(Style==EEnemyVisualStyle::FastDemon)
-    {
-        Mesh->SetRelativeScale3D(FVector(.87,.88,1.1));
-        Mesh->SetRelativeLocation(FVector(0,0,-70));
-        if(Stalk && Scuttle)Mesh->PlayAnimation(Stalk,true);
-        Mesh->GlobalAnimRateScale=1.32f;
-        Crown=Ornament(Crest,TEXT("HeadBase_JNT_07"));
-        Shoulders=Ornament(Mantle,TEXT("Spine_JNT_02_04"));
-    }
+    Phase=A->GetUniqueID()*.73f;
+    Facing=FRotator(0,-90,0);
+    UpdateVariant(0);
 }
 
 void UEnemyVisualComponent::ShowImpact(FVector Location)
@@ -180,12 +103,6 @@ void UEnemyVisualComponent::ShowImpact(FVector Location)
     }
     HitLight->SetWorldLocation(Location+Out*28);
     HitLight->SetIntensity(39000);
-    const float Now=GetWorld()->GetTimeSeconds();
-    if(IsKnight && Crown && Crown->GetStaticMesh()!=Archon && Now>ReactUntil+.5f)
-    {
-        Mesh->PlayAnimation(Flinch,false);
-        ReactUntil=Now+FMath::Min(.42f,Flinch->GetPlayLength());
-    }
 }
 
 void UEnemyVisualComponent::UpdateVariant(float Dt)
@@ -202,50 +119,51 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
         if(Flash>0)HitLight->SetIntensity(39000*Pulse*Pulse);
         else {HitLight->DestroyComponent();HitLight=nullptr;}
     }
-    if(!Mesh || Dead || GetNetMode()==NM_DedicatedServer)return;
-    const float Now=GetWorld()->GetTimeSeconds();
-    const float Speed=GetOwner()->GetVelocity().Size2D();
-    const bool Travel=Speed>(Moving?18:55);
-    if(Accent)Accent->SetVectorParameterValue(TEXT("Glow"),Glow*(.95f+.14f*FMath::Sin(Phase+Now*4)+Pulse*3));
-    if(IsKnight && (!Crown || Crown->GetStaticMesh()!=Archon))
+    if(Parts.Num()!=8 || Dead)return;
+    auto* A=GetOwner();
+    const float Time=GetWorld()->GetTimeSeconds();
+    const float Speed=A->GetVelocity().Size2D();
+    const float Run=FMath::Clamp(Speed/240.f,0.f,1.f);
+    const bool NPC=Form==3 || Form==7;
+    const bool Air=Form==1 || Form==2 || Form==6;
+    const float Wave=FMath::Sin(Time*(Form==6?8:3)+Phase);
+    Gait+=Dt*FMath::Clamp(Speed*.043f,0.f,17.f);
+    const float Stride=Run*FMath::Sin(Gait);
+    static constexpr float HalfWidth[]={24,19,14,19,34,20,19,26};
+    static constexpr float Scale[]={1.19f,1.f,.85f,1.42f,1.27f,1.02f,.66f,1.39f};
+    const float Size=Scale[Form];
+    const float W=HalfWidth[Form];
+    float Height=NPC?82*Size:0;
+    if(auto* C=Cast<ACharacter>(A))
+        Height=Air?0:75*Size-C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    if(NPC)
     {
-        if(Now>=ReactUntil && (Travel!=Moving || ReactUntil>0))
+        FRotator Goal(0,-90,0);
+        if(auto* Pawn=UGameplayStatics::GetPlayerPawn(A,0))
         {
-            Mesh->PlayAnimation(Travel?Fly:Hover,true);
-            ReactUntil=0;
+            FVector Delta=Pawn->GetActorLocation()-A->GetActorLocation();Delta.Z=0;
+            if(Delta.SizeSquared()<FMath::Square(1050.))Goal=Delta.Rotation();
         }
-        const float Bob=Style==EEnemyVisualStyle::Angel?0:FMath::Sin(Phase+Now*2.5f);
-        // Imported flight and recoil clips translate the pelvis. Keep the torso over the gameplay capsule.
-        const FVector Root=Mesh->GetSocketTransform(TEXT("root_x_00"),RTS_Component).GetLocation();
-        FVector Drift=Mesh->GetRelativeTransform().TransformVector(Root);
-        Drift.Z=0;
-        Mesh->SetRelativeLocation(BaseLocation-Drift.GetClampedToMaxSize(125)+FVector(-6*Pulse,0,7*Bob));
+        Facing=FMath::RInterpTo(Facing,Goal,Dt,5.f);
     }
-    if(Style==EEnemyVisualStyle::FastDemon)
+    else Facing=FRotator(0,A->GetActorRotation().Yaw,0);
+    const float Lift=Air?7*Wave:NPC?2*Wave:3*FMath::Abs(Stride);
+    Parts[0]->SetWorldLocationAndRotation(A->GetActorLocation()+FVector(0,0,Height+Lift),
+        Facing+FRotator(12*Pulse-Run*(Form==5?26:8),0,2*Stride));
+    Parts[0]->SetWorldScale3D(FVector(Size));
+    Parts[1]->SetRelativeLocationAndRotation(FVector(Form==6?22:Form>=4?12:1,0,Form==6?34:54),
+        FRotator(2*Wave,4*FMath::Sin(Time+Phase),0));
+    for(int I=0;I<2;I++)
     {
-        if(Travel!=Moving && Stalk && Scuttle)Mesh->PlayAnimation(Travel?Scuttle:Stalk,true);
-        Mesh->GlobalAnimRateScale=FMath::FInterpTo(Mesh->GlobalAnimRateScale,Travel?1.5f:1.12f,Dt,9);
-        Mesh->SetRelativeLocation(BaseLocation+FVector(-8*Pulse,0,3*Pulse));
+        const int D=I?1:-1;
+        Parts[2+I]->SetRelativeScale3D(FVector(1,D,1));
+        Parts[2+I]->SetRelativeLocationAndRotation(FVector(-10,0,30),FRotator(0,D*(Air?20*Wave:3*Wave),D*(Air?12*Wave:0)));
+        Parts[4+I]->SetRelativeLocationAndRotation(FVector(0,D*W, NPC || Form==1 ? 25 : 36),
+            FRotator(NPC || Form==2?2*Wave:-24*Stride*D+3*Wave,0,0));
+        Parts[6+I]->SetRelativeScale3D(FVector(1,D,1));
+        Parts[6+I]->SetRelativeLocationAndRotation(FVector(0,D*W*.38,0),
+            FRotator(Air?-14+D*8*Wave:32*Stride*D,0,0));
     }
-    const FQuat Facing=GetOwner()->GetActorQuat();
-    if(Shield)
-    {
-        Shield->SetWorldLocationAndRotation(Mesh->GetSocketLocation(Shield->GetAttachSocketName())+
-            Facing.RotateVector(FVector(13,-7,0)),Facing*FRotator(0,-15,0).Quaternion());
-    }
-    if(Crown)
-    {
-        Crown->SetWorldScale3D(FVector(Crown->GetStaticMesh()==Archon?.83:Crown->GetStaticMesh()==Maw?.86:IsKnight?1.25:1.22));
-        Crown->SetWorldLocationAndRotation(Mesh->GetSocketLocation(Crown->GetAttachSocketName())+
-            Facing.RotateVector(IsKnight?FVector(6,0,0):Crown->GetStaticMesh()==Maw?FVector(10,0,0):FVector(14,0,9)),
-            Facing*FRotator(Travel?-12:0,0,0).Quaternion());
-    }
-    if(Shoulders)
-    {
-        Shoulders->SetWorldLocationAndRotation(Mesh->GetSocketLocation(Shoulders->GetAttachSocketName())+
-            Facing.RotateVector(IsKnight?FVector(9,0,0):FVector(7,0,9)),Facing);
-    }
-    Moving=Travel;
 }
 
 #if WITH_EDITOR
@@ -289,20 +207,11 @@ void AVisualPolishDirector::ReviewCast()
   Target->SetActorLocationAndRotation(FVector(0,-1750,604),FRotator(0,-90,0));
  }
  FVector Center=Target->GetActorLocation();
- float Dist=Index==3?640:Index==7?500:475;
- if(Index==7 && KeeperVisual.IsValid())KeeperVisual->SetWorldRotation(FRotator(0,-90,0));
+ float Dist=Index==3?640:Index==7?500:Index==1?610:510;
  if(Index==3)Center.Z+=115;
  if(Index==7){Center.Z+=112;Dist=580;}
- if(Index==2 || Index==6)
- {
-  FVector Bounds;
-  Target->GetActorBounds(false,Center,Bounds);
-  Dist=Index==6?405:370;
- }
- if(Index==2 || Index==6)
- {
-  if(auto* Mesh=Target->FindComponentByClass<USkeletalMeshComponent>())Center=Mesh->Bounds.Origin;
- }
+ if(Index==2 || Index==6)Dist=Index==6?330:410;
+ if(Index==7)Center.Z-=5;
  if(auto* Cam=Cast<ACameraActor>(PC->GetViewTarget()))Cam->SetActorLocationAndRotation(Center-FVector(0,Dist,0),FRotator(0,90,0));
  if(Step==34)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Cast%d.png"),Index),false,false);
  if(Step==39){if(Models[Index])Target->Destroy();CastTarget.Reset();}

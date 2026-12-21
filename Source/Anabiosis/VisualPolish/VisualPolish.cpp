@@ -58,22 +58,8 @@ void Burst(UWorld* World,UNiagaraSystem* FX,FVector Location,FVector Normal=FVec
 void UEnemyVisualComponent::BeginPlay()
 {
  Super::BeginPlay();
- ACharacter* Character=Cast<ACharacter>(GetOwner());
- if (!Character) {SetComponentTickEnabled(false);return;}
- Mesh=Character->GetMesh();
- if (!Mesh) return;
  SetupVariant();
- if(!IsKnight)for(int32 I=0;I<OverrideMaterials.Num();++I) if(OverrideMaterials[I]) Mesh->SetMaterial(I,OverrideMaterials[I]);
- BaseLocation=Mesh->GetRelativeLocation();
- const bool Angel=Style==EEnemyVisualStyle::Angel || Style==EEnemyVisualStyle::FlyingAngel;
- if(!IsKnight)for (int32 I=0;I<Mesh->GetNumMaterials();++I)
-  if (UMaterialInstanceDynamic* M=Mesh->CreateDynamicMaterialInstance(I))
-  {
-   // Existing material parameters are preserved; authored variants add these where needed.
-   const FLinearColor Tint=Angel ? (Style==EEnemyVisualStyle::FlyingAngel ? FLinearColor(.65,.82,1):FLinearColor::White) : (Style==EEnemyVisualStyle::FastDemon ? FLinearColor(.38,.035,.02) : FLinearColor::White);
-   M->SetVectorParameterValue(TEXT("VisualTint"),Tint);
-   Materials.Add(M);
-  }
+ if(Form==3 || Form==7)return;
  PreviousHealth=ReadHealth(GetOwner());
  GetOwner()->OnTakeAnyDamage.AddDynamic(this,&UEnemyVisualComponent::Damaged);
  GetOwner()->OnDestroyed.AddDynamic(this,&UEnemyVisualComponent::Destroyed);
@@ -112,7 +98,6 @@ void UEnemyVisualComponent::TickComponent(float Dt,ELevelTick Type,FActorCompone
  PreviousHealth=Health;
  Flash=FMath::Max(0.f,Flash-Dt);
  UpdateVariant(Dt);
- for(UMaterialInstanceDynamic* M:Materials) M->SetScalarParameterValue(TEXT("HitFlash"),Flash>0 ? Flash/.18f : 0);
 }
 AVisualPuddle::AVisualPuddle()
 {
@@ -129,8 +114,6 @@ AVisualPolishDirector::AVisualPolishDirector()
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Pool(TEXT("/Game/VisualPolish/M_WaterPuddle.M_WaterPuddle"));
  static ConstructorHelpers::FObjectFinder<UNiagaraSystem> Ground(TEXT("/Game/VisualPolish/NS_GroundFire.NS_GroundFire"));
  GroundFireFX=Ground.Object;
- static ConstructorHelpers::FObjectFinder<UStaticMesh> Pact(TEXT("/Game/VisualPolish/Eclipse/SM_PactKeeper.SM_PactKeeper"));
- KeeperModel=Pact.Object;
  FlameFX=Fire.Object; WaterFX=Splash.Object; DemonHitFX=Sparks.Object; PuddleMaterial=Pool.Object;
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
@@ -171,27 +154,13 @@ void AVisualPolishDirector::BeginPlay()
  if(!WaterFX)WaterFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));
  if(!FlameFX)FlameFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_FlameStream.NS_FlameStream"));
  if(!AngelHitFX)AngelHitFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_AngelHit.NS_AngelHit"));
- if(!bEffectsOnly)SetupAtmosphere();
+ if(!bEffectsOnly){SetupAtmosphere();SetupRepair();}
  for(TActorIterator<AActor> It(GetWorld());It;++It)
  {
-  if(!KeeperModel || !It->GetClass()->GetPathName().StartsWith(TEXT("/Game/Quests/BP_QuestDemon.")))continue;
-  auto* Keeper=NewObject<UStaticMeshComponent>(*It,TEXT("PactKeeper"));
-  It->AddInstanceComponent(Keeper);
-  Keeper->SetStaticMesh(KeeperModel);
-  Keeper->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-  Keeper->SetCanEverAffectNavigation(false);
-  Keeper->SetupAttachment(It->GetRootComponent());
-  Keeper->SetUsingAbsoluteScale(true);
-  Keeper->SetWorldScale3D(FVector(1.35));
-  Keeper->SetUsingAbsoluteRotation(true);
-  Keeper->SetWorldRotation(FRotator(0,-90,0));
-  Keeper->RegisterComponent();
-  KeeperVisual=Keeper;
-  if(auto* Original=It->FindComponentByClass<USkeletalMeshComponent>())
-  {
-   Original->SetVisibility(false,false);
-   Original->SetHiddenInGame(true,false);
-  }
+  if(!It->IsA<AIslandAdvisor>() && It->GetClass()->GetFName()!=TEXT("BP_QuestDemon_C"))continue;
+  auto* Figure=NewObject<UEnemyVisualComponent>(*It);
+  It->AddInstanceComponent(Figure);
+  Figure->RegisterComponent();
  }
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
@@ -390,15 +359,8 @@ static void WalkIslandRoutes(UWorld* World, ACharacter* Player,float& Time,int32
 void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
- if(KeeperVisual.IsValid())
-  if(auto* Pawn=UGameplayStatics::GetPlayerPawn(this,0))
-  {
-   FVector Delta=Pawn->GetActorLocation()-KeeperVisual->GetComponentLocation();
-   Delta.Z=0;
-   if(Delta.SizeSquared()<FMath::Square(1200.))
-    KeeperVisual->SetWorldRotation(FMath::RInterpTo(KeeperVisual->GetComponentRotation(),Delta.Rotation(),Dt,5));
-  }
  UpdateGroundFire();
+ if(Gate.IsValid())UpdateRepair(Dt);
 #if WITH_EDITOR
  if(FParse::Param(FCommandLine::Get(),TEXT("ArmoryReview")))
  {
