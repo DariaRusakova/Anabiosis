@@ -224,7 +224,12 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         Text(X-173,Y+263,TEXT("W / S    Выбор       ЛКМ / Enter    Выбрать"),13,Ivory);
         return L;
     }
-    const auto Progress=FString::Printf(TEXT("Ангелы  %d%s      Демоны  %d%s"),Kills[0],Goals[0]>0?*FString::Printf(TEXT(" / %d"),Goals[0]):TEXT(""),Kills[1],Goals[1]>0?*FString::Printf(TEXT(" / %d"),Goals[1]):TEXT(""));
+    FString Progress;
+    if(Goals[0]>0) Progress=FString::Printf(TEXT("Ангелы  %d / %d"),Kills[0],Goals[0]);
+    if(Goals[1]>0){
+        if(!Progress.IsEmpty()) Progress+=TEXT("      ");
+        Progress+=FString::Printf(TEXT("Демоны  %d / %d"),Kills[1],Goals[1]);
+    }
     if(!Open){
         constexpr float MaxTrust=1000.f; // BPC_Reputation caps each faction separately.
         Frame(X-238,24,476,60,Ink,Bronze);
@@ -240,7 +245,7 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 Box(Left,59,14*FMath::Clamp(Trust[I]*10.f/MaxTrust-J,0.f,1.f),9,Tint);
             }
         }
-        if(Active || Completed){
+        if(Active || (Completed && GetWorld()->GetTimeSeconds()<QuestNoticeUntil)){
             Frame(25,24,340,74,Ink,Bronze);
             Gem(47,47,6,Gold);
             Text(64,35,Completed?TEXT("ЗАДАНИЕ ВЫПОЛНЕНО"):TEXT("ЗАДАНИЕ АНГЕЛА"),12,Gold);
@@ -584,7 +589,10 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 break;
             }
             Active=Flag(TEXT("QuestActive"));
-            Completed|=Flag(TEXT("QuestComplete"));
+            if(!Completed && Flag(TEXT("QuestComplete"))){
+                Completed=true;
+                QuestNoticeUntil=GetWorld()->GetTimeSeconds()+15.0;
+            }
             GiverDistance=Giver.IsValid()?FVector::Dist(Pawn->GetActorLocation(),Giver->GetActorLocation()):0.f;
 
             Goals[0]=Num(TEXT("AngelsRequired"));Goals[1]=Num(TEXT("DemonsRequired"));

@@ -43,5 +43,6 @@ private:
     int32 Coins=0, Levels[2]={1,1}, Kills[2]={}, Goals[2]={}, Slot=0, Selected=0;
     float HP=100, MaxHP=100, Distance=0, NoticeTime=0;
     bool Open=false, Near=false, Completed=false, Active=false, Offer=false;
+    double QuestNoticeUntil=0.0;
     FString Notice;
 };
