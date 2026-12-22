@@ -23,6 +23,12 @@ UEnemyVisualComponent::UEnemyVisualComponent()
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spark(TEXT("/Game/VisualPolish/Encounter/M_ImpactStar"));
     Quad=Plane.Object; ImpactStar=Spark.Object;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Orb(TEXT("/Engine/BasicShapes/Sphere"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Light(TEXT("/Game/VisualPolish/M_SpellDawn"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Fire(TEXT("/Game/VisualPolish/M_SpellCinder"));
+    CastOrb=Orb.Object;
+    CastGold=Light.Object;
+    CastRed=Fire.Object;
     for(const TCHAR* Name:{TEXT("Custodian"),TEXT("Herald"),TEXT("Sagitta"),TEXT("Sibyl"),TEXT("Siege"),TEXT("Razor"),TEXT("Gnasher"),TEXT("Notary")})
         for(const TCHAR* Kind:{TEXT("Torso"),TEXT("Mask"),TEXT("Wing"),TEXT("Left"),TEXT("Right"),TEXT("Leg")})
         {
@@ -60,7 +66,7 @@ void UEnemyVisualComponent::SetupVariant()
         Piece->RegisterComponent();
         Parts.Add(Piece);
     }
-    Phase=A->GetUniqueID()*.73f;
+    Phase=(A->GetUniqueID()%1024)*.73f;
     Facing=FRotator(0,-90,0);
     UpdateVariant(0);
 }
@@ -105,9 +111,42 @@ void UEnemyVisualComponent::ShowImpact(FVector Location)
     HitLight->SetIntensity(39000);
 }
 
-void UEnemyVisualComponent::PlayFactionStrike()
+void UEnemyVisualComponent::BeginArrival()
+{
+    ArrivalAge=0;
+    UpdateVariant(0);
+}
+
+FVector UEnemyVisualComponent::CastingOrigin() const
+{
+    if(Parts.Num()!=8)return GetOwner()->GetActorLocation()+FVector(0,0,55);
+    return Parts[0]->GetComponentTransform().TransformPosition(FVector(61,22,51));
+}
+
+void UEnemyVisualComponent::CancelSpell()
+{
+    bCasting=false;
+    if(Charge)Charge->SetVisibility(false);
+}
+
+void UEnemyVisualComponent::PlayFactionStrike(bool Casting)
 {
     FactionStrikeAt=GetWorld()->GetTimeSeconds();
+    bCasting=Casting;
+    if(!Casting || Parts.Num()!=8)return;
+    if(!Charge)
+    {
+        Charge=NewObject<UStaticMeshComponent>(GetOwner());
+        Charge->SetStaticMesh(CastOrb);
+        Charge->SetMaterial(0,Form<=2?CastGold.Get():CastRed.Get());
+        Charge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Charge->SetCastShadow(false);
+        Charge->SetCanEverAffectNavigation(false);
+        Charge->SetupAttachment(Parts[0]);
+        Charge->RegisterComponent();
+    }
+    Charge->SetRelativeScale3D(FVector(.02));
+    Charge->SetVisibility(true);
 }
 
 void UEnemyVisualComponent::UpdateVariant(float Dt)
@@ -135,10 +174,21 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
     Gait+=Dt*FMath::Clamp(Speed*.043f,0.f,17.f);
     const float Stride=Run*FMath::Sin(Gait);
     const float AttackAge=static_cast<float>(Time-FactionStrikeAt);
-    const float Strike=FMath::SmoothStep(0.f,.21f,AttackAge)*(1.f-FMath::SmoothStep(.23f,.47f,AttackAge));
+    ArrivalAge+=Dt;
+    const float Rise=NPC?1.f:FMath::SmoothStep(0.f,.68f,ArrivalAge);
+    if(!bCasting)CastBlend=FMath::FInterpTo(CastBlend,0.f,Dt,9.f);
+    else CastBlend=FMath::SmoothStep(0.f,.62f,AttackAge);
+    const float Windup=CastBlend;
+    const float Strike=bCasting?0.f:FMath::SmoothStep(0.f,.21f,AttackAge)*(1.f-FMath::SmoothStep(.23f,.47f,AttackAge));
+    if(bCasting && Charge)
+    {
+        Charge->SetRelativeLocation(FVector(31+Windup*30,22,30+21*Windup));
+        Charge->SetRelativeScale3D(FVector(.045+.21*Windup+.015*FMath::Sin(Time*34)));
+        if(AttackAge>.85f)CancelSpell();
+    }
     static constexpr float HalfWidth[]={24,19,14,19,34,20,19,26};
     static constexpr float Scale[]={1.19f,1.f,.85f,1.42f,1.27f,1.02f,.66f,1.39f};
-    const float Size=Scale[Form]*(A->ActorHasTag(TEXT("GateBoss"))?A->GetActorScale3D().Z:1.f);
+    const float Size=Scale[Form]*(A->ActorHasTag(TEXT("GateBoss"))?A->GetActorScale3D().Z:1.f)*(.06f+.94f*Rise);
     const float W=HalfWidth[Form];
     float Height=NPC?82*Size:0;
     if(auto* C=Cast<ACharacter>(A))
@@ -154,7 +204,7 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
         Facing=FMath::RInterpTo(Facing,Goal,Dt,5.f);
     }
     else Facing=FRotator(0,A->GetActorRotation().Yaw,0);
-    const float Lift=Air?7*Wave:NPC?2*Wave:3*FMath::Abs(Stride);
+    const float Lift=Air?7*Wave-(A->GetActorLocation().Z>200?225:93)*(1-Rise):NPC?2*Wave:3*FMath::Abs(Stride);
     Parts[0]->SetWorldLocationAndRotation(A->GetActorLocation()+FVector(0,0,Height+Lift),
         Facing+FRotator(12*Pulse-Run*(Form==5?26:8)-12*Strike,0,2*Stride));
     Parts[0]->SetWorldScale3D(FVector(Size));
@@ -166,10 +216,10 @@ void UEnemyVisualComponent::UpdateVariant(float Dt)
         Parts[2+I]->SetRelativeScale3D(FVector(1,D,1));
         Parts[2+I]->SetRelativeLocationAndRotation(FVector(-10,0,30),FRotator(0,D*(Air?20*Wave:3*Wave),D*(Air?12*Wave:0)));
         Parts[4+I]->SetRelativeLocationAndRotation(FVector(0,D*W, NPC || Form==1 ? 25 : 36),
-            FRotator((NPC || Form==2?2*Wave:-24*Stride*D+3*Wave)-56*Strike*(I?1.f:.4f),0,0));
+            FRotator((NPC || Form==2?2*Wave:-24*Stride*D+3*Wave)-56*Strike*(I?1.f:.4f)-Windup*(I?74:42),0,D*Windup*19));
         Parts[6+I]->SetRelativeScale3D(FVector(1,D,1));
         Parts[6+I]->SetRelativeLocationAndRotation(FVector(0,D*W*.38,0),
-            FRotator(Air?-14+D*8*Wave:32*Stride*D,0,0));
+            FRotator(Air?-14+D*8*Wave:32*Stride*D-14*(1-Rise),0,0));
     }
 }
 

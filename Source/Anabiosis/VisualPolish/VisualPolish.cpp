@@ -133,8 +133,22 @@ AVisualPolishDirector::AVisualPolishDirector()
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sky(TEXT("/Game/VisualPolish/M_IslandSky.M_IslandSky"));
  static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sigil(TEXT("/Game/VisualPolish/M_DemonSigil.M_DemonSigil"));
  static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+ static ConstructorHelpers::FClassFinder<ACharacter> Winged(TEXT("/Game/Enemy/BP_FlyingDemon"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Halo(TEXT("/Game/VisualPolish/M_AngelSigil"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Gold(TEXT("/Game/VisualPolish/M_SpellDawn"));
+ static ConstructorHelpers::FObjectFinder<UMaterialInterface> Red(TEXT("/Game/VisualPolish/M_SpellCinder"));
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere"));
+ static ConstructorHelpers::FClassFinder<ACharacter> Herald(TEXT("/Game/VisualPolish/BP_EnemyAngelFlying"));
+ static ConstructorHelpers::FObjectFinder<UStaticMesh> Stone(TEXT("/Game/VisualPolish/Eclipse/SM_Keystone"));
+ LessonStone=Stone.Object;
+ HeraldAngel=Herald.Class;
+ WingedDemon=Winged.Class;
+ AngelSigil=Halo.Object;
+ SpellGold=Gold.Object;
+ SpellRed=Red.Object;
+ SpellShape=SphereMesh.Object;
  SkyMaterial=Sky.Object;SigilMaterial=Sigil.Object;SigilPlane=Plane.Object;
- PrimaryActorTick.bCanEverTick=true; PrimaryActorTick.TickInterval=.1f;
+ PrimaryActorTick.bCanEverTick=true; PrimaryActorTick.TickInterval=0; // Movement, sigils and swept spell flight follow the render frame.
  RootComponent=CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 AVisualPolishDirector* AVisualPolishDirector::ForEffects(UWorld* World)
@@ -169,7 +183,7 @@ void AVisualPolishDirector::BeginPlay()
  if(!WaterFX)WaterFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_WaterSplash.NS_WaterSplash"));
  if(!FlameFX)FlameFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_FlameStream.NS_FlameStream"));
  if(!AngelHitFX)AngelHitFX=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/VisualPolish/NS_AngelHit.NS_AngelHit"));
- if(!bEffectsOnly){SetupAtmosphere();SetupRepair();}
+ if(!bEffectsOnly){SetupAtmosphere();SetupRepair();SetupAdventure();}
  for(TActorIterator<AActor> It(GetWorld());It;++It)
  {
   if(!It->IsA<AIslandAdvisor>() && It->GetClass()->GetFName()!=TEXT("BP_QuestDemon_C"))continue;
@@ -180,6 +194,14 @@ void AVisualPolishDirector::BeginPlay()
  GameplaySpawnHandle=GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(this,[this](AActor* Actor)
  {
   const FString Path=Actor->GetClass()->GetPathName();
+  if(Path.StartsWith(TEXT("/Game/Enemy/BP_EnemyOrb")))
+  {
+   // Ranged combat is simulated by the director, including the flight and hit.
+   Actor->SetActorHiddenInGame(true);
+   Actor->SetActorEnableCollision(false);
+   Actor->SetLifeSpan(.001f);
+   return;
+  }
   if(Path.StartsWith(TEXT("/Game/FirstPersonFire/BP_FloorFire")))
   {
    TWeakObjectPtr<AActor> Source=Actor;
@@ -390,7 +412,17 @@ void AVisualPolishDirector::Tick(float Dt)
 {
  Super::Tick(Dt);
  UpdateGroundFire();
+ if(!bEffectsOnly)UpdateArrivals();
+#if WITH_EDITOR
+ if(FParse::Param(FCommandLine::Get(),TEXT("LessonReview")) && Gate.IsValid() && GetWorld()->GetTimeSeconds()>1)
+ {
+  UE_LOG(LogTemp,Display,TEXT("LESSON entered main"));
+  if(auto* PC=GetWorld()->GetFirstPlayerController())PC->ConsoleCommand(TEXT("quit"));
+ }
+#endif
+ if(bTraining)UpdateTutorial();
  if(Gate.IsValid())UpdateRepair(Dt);
+ AdvanceSpells(Dt);
  UpdateFactionCombat(Dt);
 #if WITH_EDITOR
  if(FParse::Param(FCommandLine::Get(),TEXT("ReloadReview")))
@@ -502,6 +534,77 @@ void AVisualPolishDirector::Tick(float Dt)
    UE_LOG(LogTemp,Display,TEXT("BURN expired patches=%d"),Burning.Num());
    PC->ConsoleCommand(TEXT("quit"));
   }
+  return;
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("SpellReview")))
+ {
+  auto* Hero=Cast<AElementalFirstPersonCharacter>(UGameplayStatics::GetPlayerCharacter(this,0));
+  auto* PC=GetWorld()->GetFirstPlayerController();
+  if(Hero && PC)
+  {
+   SmokeElapsed+=Dt;
+   auto Shot=[](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/Name,true,false);};
+   if(!ReviewStep && SmokeElapsed>1)
+   {
+    Hero->SetActorLocation(FVector(0,-2360,101));
+    PC->SetControlRotation(FRotator(-5,90,0));
+    QueueEnemy(FVector(0,-1380,0),GateFlyingAngelClass,EArrival::Island);
+    ++ReviewStep;
+   }
+   if(ReviewStep==1 && SmokeElapsed>2.5){Shot(TEXT("SummonRing.png"));++ReviewStep;}
+   if(ReviewStep==2 && SmokeElapsed>3.42){Shot(TEXT("SummonRise.png"));++ReviewStep;}
+   if(ReviewStep==3 && !Spells.IsEmpty()){Shot(TEXT("Bolt.png"));++ReviewStep;}
+   if(ReviewStep==4 && Spells.IsEmpty())
+   {
+    UE_LOG(LogTemp,Display,TEXT("DODGE first hit hp=%.1f"),Hero->SoulHealth);
+    ++ReviewStep;
+   }
+   if(ReviewStep==5 && !Spells.IsEmpty())
+   {
+    ReviewStep=6;
+    SmokeStage=FMath::RoundToInt(Hero->SoulHealth);
+   }
+   if(ReviewStep==6 && Hero->GetActorLocation().X<370)Hero->AddMovementInput(FVector::ForwardVector,1,true);
+   if((ReviewStep==6 && Spells.IsEmpty()) || SmokeElapsed>13)
+   {
+    UE_LOG(LogTemp,Display,TEXT("DODGE end step=%d before=%d after=%.1f"),ReviewStep,SmokeStage,Hero->SoulHealth);
+    PC->ConsoleCommand(TEXT("quit"));
+   }
+  }
+ }
+ if(FParse::Param(FCommandLine::Get(),TEXT("OutpostReview")))
+ {
+  auto* Hero=UGameplayStatics::GetPlayerCharacter(this,0);
+  auto* PC=GetWorld()->GetFirstPlayerController();
+  if(!Hero || !PC)return;
+  Hero->SetCanBeDamaged(false);
+  UpdateAtmosphere();
+  TickSigils();
+  if(SmokeStage>=4){PC->ConsoleCommand(TEXT("quit"));return;}
+  const int Side=SmokeStage<2?-1:1;
+  const int Lane=SmokeStage%2?-1350:1350;
+  if(SmokeElapsed==0)
+  {
+   Hero->GetCharacterMovement()->StopMovementImmediately();
+   Hero->SetActorLocation(FVector(10750*Side,Lane,101));
+   PC->SetControlRotation(FRotator(-6,Side<0?180:0,0));
+   ReviewStep=0;
+  }
+  SmokeElapsed+=Dt;
+  const auto At=Hero->GetActorLocation();
+  if(At.X*Side>12100 && ReviewStep==0)
+  {
+   FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Outpost%d.png"),SmokeStage),true,false);
+   ReviewStep=1;
+  }
+  const bool Passed=At.X*Side>13750 && FMath::Abs(At.Z-96)<45;
+  if(Passed || SmokeElapsed>9 || At.Z< -200)
+  {
+   UE_LOG(LogTemp,Display,TEXT("OUTPOST side=%d lane=%d pass=%d at %s"),Side,Lane,Passed,*At.ToString());
+   SmokeElapsed=0;
+   ++SmokeStage;
+  }
+  else Hero->AddMovementInput(FVector::ForwardVector*Side,1,true);
   return;
  }
  if(FParse::Param(FCommandLine::Get(),TEXT("IslandCollisionCheck")))
@@ -716,7 +819,6 @@ void AVisualPolishDirector::Tick(float Dt)
   const bool Biter=Name.EndsWith(TEXT("BP_FlyingDemon_C"));
   const bool Angel=Archer || Name.Contains(TEXT("EnemyAngel")),Demon=Biter || Name.Contains(TEXT("EnemyDemon"));
   if(!Angel && !Demon)continue;
-  if(Demon)SpawnSigil(C);
   UEnemyVisualComponent* Visual=NewObject<UEnemyVisualComponent>(C);
   const bool Special=C->ActorHasTag(TEXT("FlyingAngel")) || C->ActorHasTag(TEXT("FastDemon"));
   // Named child Blueprints and explicit tags take priority. Existing untyped spawns alternate cosmetic presets.

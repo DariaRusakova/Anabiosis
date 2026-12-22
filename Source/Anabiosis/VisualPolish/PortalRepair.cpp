@@ -90,7 +90,7 @@ void AVisualPolishDirector::SetupRepair()
         return PA.X==PB.X ? PA.Y<PB.Y : PA.X<PB.X;
     });
     if(Fragments.Num()==6)
-        for(int32 Index:{5,2,0})
+        for(int32 Index:{4,3,1})
         {
             Fragments[Index]->Destroy();
             Fragments.RemoveAt(Index);
@@ -138,7 +138,7 @@ bool AVisualPolishDirector::InteractGate(APawn* Player)
     }
     else
     {
-        if(!Raiders.IsEmpty())return false;
+        if(RaidRemaining()>0)return false;
         for(auto Ref:Stages[Installed])if(auto* Stone=Ref.Get())
         {
             ActivateStone(Stone,true);
@@ -176,17 +176,16 @@ ACharacter* AVisualPolishDirector::SpawnGateEnemy(const FVector& Point,TSubclass
 {
     UClass* Class=EnemyClass.Get();
     if(!Class)return nullptr;
-    FHitResult Floor;
-    const FVector Base=GetWorld()->LineTraceSingleByChannel(Floor,Point+FVector(0,0,300),Point-FVector(0,0,400),ECC_WorldStatic)
-        ? Floor.ImpactPoint : Point;
+    const FVector Base=Point;
     const auto* DefaultCapsule=Class->GetDefaultObject<ACharacter>()->GetCapsuleComponent();
     const float Scale=bFinalBoss?1.8f:1.f;
-    const float Flight=EnemyClass==GateFlyingAngelClass?150.f:0.f;
-    const FTransform Spawn(FRotator(0,(Gate->GetActorLocation()-Base).Rotation().Yaw,0),
+    const float Flight=(EnemyClass==GateFlyingAngelClass || EnemyClass==HeraldAngel || EnemyClass==WingedDemon)?150.f:0.f;
+    const FVector Aim=Gate.IsValid()?Gate->GetActorLocation():FVector(0,-2550,0);
+    const FTransform Spawn(FRotator(0,(Aim-Base).Rotation().Yaw,0),
         Base+FVector(0,0,DefaultCapsule->GetUnscaledCapsuleHalfHeight()*Scale+6+Flight),FVector(Scale));
     auto* Enemy=GetWorld()->SpawnActorDeferred<ACharacter>(Class,Spawn,nullptr,nullptr,ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
     if(!Enemy)return nullptr;
-    Enemy->Tags.AddUnique(bFinalBoss?TEXT("GateBoss"):TEXT("GateRaider"));
+    if(bFinalBoss)Enemy->Tags.AddUnique(TEXT("GateBoss"));
     UGameplayStatics::FinishSpawningActor(Enemy,Spawn);
     if(!Enemy->GetController())Enemy->SpawnDefaultController();
     const FEnemyHealth Health(Enemy);
@@ -199,7 +198,18 @@ ACharacter* AVisualPolishDirector::SpawnGateEnemy(const FVector& Point,TSubclass
     {
         Enemy->GetCharacterMovement()->MaxWalkSpeed*=1.3f;
     }
-    Enemy->OnDestroyed.AddDynamic(this,&AVisualPolishDirector::GateEnemyDestroyed);
+    auto* Visual=Enemy->FindComponentByClass<UEnemyVisualComponent>();
+    if(!Visual)
+    {
+        Visual=NewObject<UEnemyVisualComponent>(Enemy);
+        const bool Angel=Enemy->ActorHasTag(TEXT("Angel"));
+        Visual->Style=Angel?EEnemyVisualStyle::Angel:EEnemyVisualStyle::Demon;
+        Visual->HitFX=Angel?AngelHitFX:DemonHitFX;
+        Visual->DeathFX=Angel?AngelDeathFX:DemonDeathFX;
+        Enemy->AddInstanceComponent(Visual);
+        Visual->RegisterComponent();
+    }
+    Visual->BeginArrival();
     return Enemy;
 }
 
@@ -209,16 +219,9 @@ void AVisualPolishDirector::StartRaid()
     static const FVector Offsets[]={{-600,-900,0},{-170,-880,0},{415,-1040,0},{710,-970,0},{0,-1290,0}};
     const TSubclassOf<ACharacter> Classes[]={
         GateDemonClass,GateAngelClass,Installed>=2?GateFastDemonClass:GateAngelClass,
-        Installed==3?GateFlyingAngelClass:GateAngelClass,GateFastDemonClass};
-    int32 Angels=0;
+        Installed==3?GateFlyingAngelClass:GateAngelClass,WingedDemon};
     for(int32 Index=0;Index<Installed+2;++Index)
-        if(auto* Enemy=SpawnGateEnemy(FVector(Center.X,Center.Y,0)+Offsets[Index],Classes[Index],false))
-        {
-            Angels+=Enemy->ActorHasTag(TEXT("Angel"));
-            const FEnemyHealth Health(Enemy);
-            Raiders.Add({Enemy,Health.IsValid()?Health.Value():0.f,static_cast<float>(GetWorld()->GetTimeSeconds())+4.f});
-        }
-    UE_LOG(LogTemp,Display,TEXT("GATE raid stage=%d angels=%d demons=%d"),Installed,Angels,Raiders.Num()-Angels);
+        QueueEnemy(FVector(Center.X,Center.Y,0)+Offsets[Index],Classes[Index],EArrival::Raid);
 }
 
 void AVisualPolishDirector::GateEnemyDestroyed(AActor* Actor)
@@ -250,7 +253,7 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
 {
     const float Now=GetWorld()->GetTimeSeconds();
     Raiders.RemoveAll([](const FGateEnemy& Entry){return !Entry.Actor.IsValid();});
-    if(Installed==StageCount && Raiders.IsEmpty() && !bBossDefeated && !Boss.IsValid() && Now>=NextBossAttempt)
+    if(Installed==StageCount && RaidRemaining()==0 && !BossPending && !bBossDefeated && !Boss.IsValid() && Now>=NextBossAttempt)
     {
         NextBossAttempt=Now+2.f;
         const FVector Center=Gate->GetActorLocation();
@@ -262,9 +265,7 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
             bFinalBossAngel=Demons>Angels;
             UE_LOG(LogTemp,Display,TEXT("GATE trust angels=%d demons=%d angelBoss=%d"),Angels,Demons,IsAngelBoss());
         }
-        Boss=SpawnGateEnemy(FVector(Center.X+430,Center.Y-810,0),IsAngelBoss()?GateAngelClass:GateDemonClass,true);
-        BossState={Boss,450,Now+4.f};
-        UE_LOG(LogTemp,Display,TEXT("GATE boss=%d faction=%s"),Boss.IsValid(),IsAngelBoss()?TEXT("Angel"):TEXT("Demon"));
+        QueueEnemy(FVector(Center.X+430,Center.Y-810,0),IsAngelBoss()?GateAngelClass:GateDemonClass,EArrival::Guardian);
     }
     auto Recover=[this,Now,Dt](FGateEnemy& Entry)
     {
@@ -294,9 +295,9 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
             if(Component->GetClass()->GetFName()==TEXT("BPC_Reputation_C"))
             {
                 if(auto* Rep=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("DemonReputation")))
-                    Rep->SetPropertyValue_InContainer(Component,bDemonFavor?350:0);
+                    Rep->SetPropertyValue_InContainer(Component,bDemonFavor?100:0);
                 if(auto* Rep=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("AngelReputation")))
-                    Rep->SetPropertyValue_InContainer(Component,bAngelFavor?350:0);
+                    Rep->SetPropertyValue_InContainer(Component,bAngelFavor?100:0);
             }
     if(SmokeStage==1)
     {
@@ -304,8 +305,9 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
         UE_LOG(LogTemp,Display,TEXT("REPAIR key carrying=%d installed=%d left=%d"),Carrying,Installed,Fragments.Num());
         SmokeStage=0;
     }
+    if(BossPending || RaidRemaining()>Raiders.Num())return;
     SmokeElapsed+=Dt;
-    if(SmokeElapsed<(bFactionReview && Installed==1 && !Raiders.IsEmpty()?3.25f:1.1f))return;
+    if(SmokeElapsed<(bFactionReview && Installed==1 && !Raiders.IsEmpty()?4.0f:1.1f))return;
     SmokeElapsed=0;
     int I=ReviewStep++;
     auto Snap=[](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/Name,true,false);};
@@ -340,6 +342,15 @@ void AVisualPolishDirector::UpdateRepair(float Dt)
         }
         for(const auto& Entry:Targets)
             if(auto* Enemy=Entry.Actor.Get())UGameplayStatics::ApplyDamage(Enemy,10000.f,PC,Hero,UDamageType::StaticClass());
+        if(bFactionReview && Installed==3 && PC->GetHUD())
+            for(auto* Component:PC->GetHUD()->GetComponents())
+                if(Component->GetClass()->GetFName()==TEXT("BPC_Reputation_C"))
+                {
+                    if(auto* Rep=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("DemonReputation")))
+                        Rep->SetPropertyValue_InContainer(Component,bDemonFavor?100:0);
+                    if(auto* Rep=FindFProperty<FIntProperty>(Component->GetClass(),TEXT("AngelReputation")))
+                        Rep->SetPropertyValue_InContainer(Component,bAngelFavor?100:0);
+                }
         if(Boss.IsValid())
         {
             ensureAlways(!CanExitGate());

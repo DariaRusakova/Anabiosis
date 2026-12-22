@@ -22,7 +22,8 @@ int32 CombatFaction(const ACharacter& Enemy)
 
 bool IsFlightEnemy(const ACharacter& Enemy)
 {
-    return Enemy.GetClass()->GetFName()==TEXT("BP_FlyingAngel_C") ||
+    return Enemy.GetClass()->GetFName()==TEXT("BP_EnemyAngelFlying_C") ||
+        Enemy.GetClass()->GetFName()==TEXT("BP_FlyingAngel_C") ||
         Enemy.GetClass()->GetFName()==TEXT("BP_FlyingDemon_C");
 }
 
@@ -46,6 +47,7 @@ const FBoolProperty* IgnorePlayerProperty(const ACharacter& Enemy)
 
 void AVisualPolishDirector::ReleaseFactionFighter(ACharacter& Fighter,const FFactionFight& Fight)
 {
+    if(auto* Visual=Fighter.FindComponentByClass<UEnemyVisualComponent>())Visual->CancelSpell();
     if(const auto* Ignore=IgnorePlayerProperty(Fighter))
         Ignore->SetPropertyValue_InContainer(&Fighter,Fight.bIgnoredPlayer);
     Fighter.SetActorTickEnabled(Fight.bRestoreActorTick);
@@ -77,6 +79,9 @@ void AVisualPolishDirector::UpdateFactionCombat(float Dt)
     if(FactionScanRemaining<=0.f)
     {
         FactionScanRemaining=.25f;
+        int32 Reputation[2]={};
+        const auto* PC=GetWorld()->GetFirstPlayerController();
+        ReadFactionTrust(PC?PC->GetHUD():nullptr,Reputation[0],Reputation[1]);
         TArray<ACharacter*> Enemies[2];
         for(TActorIterator<ACharacter> It(GetWorld());It;++It)
         {
@@ -92,10 +97,12 @@ void AVisualPolishDirector::UpdateFactionCombat(float Dt)
             if(!AI)continue;
             const bool bBoss=Enemy==Boss.Get();
             const FVector Origin=Enemy->GetActorLocation();
-            const auto* Ignore=IgnorePlayerProperty(*Enemy);
             auto* Existing=FactionFights.Find(Enemy);
-            const bool bFriendly=Existing?Existing->bIgnoredPlayer:Ignore && Ignore->GetPropertyValue_InContainer(Enemy);
+            const bool bFriendly=Reputation[Side]>=50;
+            if(Existing)Existing->bIgnoredPlayer=bFriendly;
             const bool bRaider=Enemy->ActorHasTag(TEXT("GateRaider"));
+            const bool Ranged=IsFlightEnemy(*Enemy) || Side==0;
+            if(auto* Visual=Enemy->FindComponentByClass<UEnemyVisualComponent>();Visual && Visual->ArrivalAge<.67f)continue;
             const double PlayerDistance=IsValid(Player)?FVector::DistSquared(Origin,Player->GetActorLocation()):DBL_MAX;
             const bool bPlayerNearby=PlayerDistance<FMath::Square(1000.);
             APawn* Target=nullptr;
@@ -114,6 +121,7 @@ void AVisualPolishDirector::UpdateFactionCombat(float Dt)
             else if(!bBoss && Target && !bFriendly &&
                     PlayerDistance<FMath::Min(Best*.52,FMath::Square(250.)))
                 Target=bRaider?Player:nullptr;
+            if(!Target && Ranged && !bFriendly && PlayerDistance<FMath::Square(1950.))Target=Player;
             if(!IsValid(Target))continue;
 
             if(Existing && Existing->Controller.Get()!=AI)
@@ -137,6 +145,7 @@ void AVisualPolishDirector::UpdateFactionCombat(float Dt)
             }
             if(Fight.Target.Get()!=Target)
             {
+                if(auto* Visual=Enemy->FindComponentByClass<UEnemyVisualComponent>())Visual->CancelSpell();
                 Fight.Target=Target;
                 Fight.StrikeAt=0;
                 Fight.NextMove=0;
@@ -168,7 +177,8 @@ void AVisualPolishDirector::UpdateFactionCombat(float Dt)
         const bool bBoss=Enemy==Boss.Get();
         const auto* TargetCharacter=Cast<ACharacter>(Target);
         const bool bTargetFlying=TargetCharacter && IsFlightEnemy(*TargetCharacter);
-        const double Range=bFlying?790.:bAngel?650.:bTargetFlying?490.:bBoss?235.:170.;
+        const bool Ranged=bFlying || bAngel || bTargetFlying;
+        const double Range=Ranged?1450.:bBoss?235.:170.;
         const FVector Delta=Target->GetActorLocation()-Enemy->GetActorLocation();
         const bool bCanHit=Delta.SizeSquared()<=FMath::Square(Range) && AI->LineOfSightTo(Target);
         if(bCanHit || Fight.StrikeAt>0)
@@ -177,22 +187,25 @@ void AVisualPolishDirector::UpdateFactionCombat(float Dt)
             if(Fight.StrikeAt>0 && Now>=Fight.StrikeAt)
             {
                 Fight.StrikeAt=0;
+                if(auto* Visual=Enemy->FindComponentByClass<UEnemyVisualComponent>())Visual->CancelSpell();
                 if(bCanHit)
                 {
                     const float Damage=bBoss?24.f:bAngel?12.f:15.f;
-                    UGameplayStatics::ApplyDamage(Target,Damage,AI,Enemy,UDamageType::StaticClass());
+                    if(Fight.bSpell)CastSpell(Enemy,Target,Damage);
+                    else UGameplayStatics::ApplyDamage(Target,Damage,AI,Enemy,UDamageType::StaticClass());
 #if WITH_EDITOR
                     if(FParse::Param(FCommandLine::Get(),TEXT("FactionReview")))
-                        UE_LOG(LogTemp,Display,TEXT("FACTION hit side=%s target=%s damage=%.0f"),
+                        UE_LOG(LogTemp,Display,TEXT("FACTION attack side=%s target=%s damage=%.0f"),
                             bAngel?TEXT("Angel"):TEXT("Demon"),Target==Player?TEXT("Player"):bAngel?TEXT("Demon"):TEXT("Angel"),Damage);
 #endif
                 }
             }
             else if(bCanHit && Fight.StrikeAt==0 && Now>=Fight.NextAttack)
             {
-                Fight.StrikeAt=Now+.23;
-                Fight.NextAttack=Now+(bBoss?1.30:1.05);
-                if(auto* Visual=Enemy->FindComponentByClass<UEnemyVisualComponent>())Visual->PlayFactionStrike();
+                Fight.bSpell=Ranged;
+                Fight.StrikeAt=Now+(Ranged?.67:.23);
+                Fight.NextAttack=Now+(Ranged?1.95:bBoss?1.30:1.05);
+                if(auto* Visual=Enemy->FindComponentByClass<UEnemyVisualComponent>())Visual->PlayFactionStrike(Ranged);
             }
         }
         else if(bFlying)
@@ -204,8 +217,17 @@ void AVisualPolishDirector::UpdateFactionCombat(float Dt)
         }
         else if(Now>=Fight.NextMove)
         {
-            AI->MoveToActor(Target,bAngel?420.f:65.f,true,true,true,nullptr,false);
+            AI->MoveToActor(Target,bAngel?220.f:35.f,false,true,true,nullptr,false);
             Fight.NextMove=Now+.65;
+        }
+        // A point just outside the navigation mesh can still be reached on a flat floor.
+        if(!bFlying && !bCanHit && Fight.StrikeAt==0 && AI->GetMoveStatus()==EPathFollowingStatus::Idle && AI->LineOfSightTo(Target))
+        {
+            const FVector Ahead=Enemy->GetActorLocation()+Delta.GetSafeNormal2D()*90;
+            FHitResult Floor;
+            if(GetWorld()->LineTraceSingleByObjectType(Floor,Ahead,Ahead-FVector(0,0,245),
+                FCollisionObjectQueryParams(ECC_WorldStatic)) && Floor.ImpactNormal.Z>.75)
+                Enemy->AddMovementInput(Delta.GetSafeNormal2D(),1,true);
         }
         if(bFlying || bCanHit)
             Enemy->SetActorRotation(FMath::RInterpTo(Enemy->GetActorRotation(),FRotator(0,Delta.Rotation().Yaw,0),Dt,12.f));

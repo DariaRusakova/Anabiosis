@@ -88,27 +88,23 @@ void AVisualPolishDirector::UpdateAtmosphere()
     }
 }
 
-void AVisualPolishDirector::SpawnSigil(ACharacter* Demon)
+void AVisualPolishDirector::SpawnSigil(FVector Point,bool Angel,bool BossSpawn)
 {
-    if(!SigilMaterial || !SigilPlane || !Demon || GetNetMode()==NM_DedicatedServer)return;
-    FHitResult Hit;
-    FVector P=Demon->GetActorLocation();
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(SpawnSigil),false,Demon);
-    if(!GetWorld()->LineTraceSingleByObjectType(Hit,P+FVector(0,0,40),P-FVector(0,0,650),FCollisionObjectQueryParams(ECC_WorldStatic),Query))return;
+    if(!SigilMaterial || !SigilPlane || GetNetMode()==NM_DedicatedServer)return;
     auto* Plane=NewObject<UStaticMeshComponent>(this);
     Plane->SetStaticMesh(SigilPlane);
     Plane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Plane->SetCanEverAffectNavigation(false);
     Plane->SetCastShadow(false);
-    Plane->SetMaterial(0,SigilMaterial);
-    Plane->SetWorldLocationAndRotation(Hit.ImpactPoint+Hit.ImpactNormal*10.f,FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator());
-    Plane->SetWorldScale3D(FVector(3.4));
+    Plane->SetMaterial(0,Angel && AngelSigil?AngelSigil.Get():SigilMaterial.Get());
+    Plane->SetWorldLocation(Point+FVector(0,0,6));
+    Plane->SetWorldScale3D(FVector(BossSpawn?5.1:2.7));
     Plane->RegisterComponent();
     Plane->CreateDynamicMaterialInstance(0);
     auto* Glow=NewObject<UPointLightComponent>(this);
     Glow->SetMobility(EComponentMobility::Movable);
     Glow->SetCastShadows(false);
-    Glow->SetLightColor(FLinearColor(1,.052,.008));
+    Glow->SetLightColor(Angel?FLinearColor(.05,.55,1):FLinearColor(1,.052,.008));
     Glow->SetAttenuationRadius(340);
     Glow->SetIntensity(0);
     Glow->SetupAttachment(Plane);
@@ -116,7 +112,7 @@ void AVisualPolishDirector::SpawnSigil(ACharacter* Demon)
     Glow->RegisterComponent();
 #if WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("IslandReview")))
-        UE_LOG(LogTemp,Display,TEXT("SIGIL %s actor %s surface %s"),*Plane->GetComponentLocation().ToString(),*P.ToString(),*GetNameSafe(Hit.GetActor()));
+        UE_LOG(LogTemp,Display,TEXT("SIGIL %s angel=%d"),*Point.ToString(),Angel);
 #endif
     Sigils.Add(Plane,GetWorld()->GetTimeSeconds());
 }
@@ -126,7 +122,7 @@ void AVisualPolishDirector::TickSigils()
     for(auto It=Sigils.CreateIterator();It;++It){
         auto* Plane=It.Key().Get();
         float Age=GetWorld()->GetTimeSeconds()-It.Value();
-        if(!Plane || Age>=2.f){
+        if(!Plane || Age>=2.65f){
             if(Plane){
                 if(auto* Glow=Plane->GetChildComponent(0))Glow->DestroyComponent();
                 Plane->DestroyComponent();
@@ -134,7 +130,8 @@ void AVisualPolishDirector::TickSigils()
             It.RemoveCurrent();
             continue;
         }
-        const float Pulse=(.25f+.75f*FMath::SmoothStep(0.f,.35f,Age))*(1-FMath::SmoothStep(.65f,2.f,Age));
+        Plane->SetWorldRotation(FRotator(0,Age*53,0));
+        const float Pulse=(.38f+.92f*FMath::SmoothStep(0.f,2.f,Age))*(1-FMath::SmoothStep(2.f,2.65f,Age));
         if(auto* Glow=Cast<UPointLightComponent>(Plane->GetChildComponent(0)))Glow->SetIntensity(85000*Pulse);
         if(auto* MID=Cast<UMaterialInstanceDynamic>(Plane->GetMaterial(0)))MID->SetScalarParameterValue(TEXT("Pulse"),Pulse);
     }

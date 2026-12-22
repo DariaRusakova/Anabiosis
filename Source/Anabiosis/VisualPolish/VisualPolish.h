@@ -28,7 +28,11 @@ public:
  UPROPERTY(VisibleInstanceOnly,Category="Diagnostics") int32 DeathCount=0;
  UFUNCTION(BlueprintCallable, Category="Visual") void PlayHit(FVector Location);
  UFUNCTION(BlueprintCallable, Category="Visual") void PlayDeath();
- void PlayFactionStrike();
+ void PlayFactionStrike(bool Casting=false);
+ void CancelSpell();
+ FVector CastingOrigin() const;
+ void BeginArrival();
+ float ArrivalAge=10.f;
 protected:
  virtual void BeginPlay() override;
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -48,6 +52,12 @@ private:
  UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> HitLight;
  float PreviousHealth=-1,Flash=0,LastHitTime=-10;
  double FactionStrikeAt=-10;
+ bool bCasting=false;
+ float CastBlend=0;
+ UPROPERTY() TObjectPtr<UStaticMeshComponent> Charge;
+ UPROPERTY() TObjectPtr<UMaterialInterface> CastGold;
+ UPROPERTY() TObjectPtr<UMaterialInterface> CastRed;
+ UPROPERTY() TObjectPtr<UStaticMesh> CastOrb;
  bool Dead=false;
  UFUNCTION() void Damaged(AActor* Actor,float Damage,const UDamageType* Type,AController* Instigator,AActor* Causer);
  UFUNCTION() void Destroyed(AActor* Actor);
@@ -78,7 +88,11 @@ public:
  bool InteractGate(APawn* Player);
  static constexpr int32 StageCount=3;
  bool CanExitGate() const { return Installed==StageCount && bBossDefeated; }
- int32 RaidRemaining() const { return Raiders.Num(); }
+ int32 RaidRemaining() const;
+ bool IsTraining() const { return bTraining; }
+ int32 TrainingStep=0;
+ bool bTraining=false;
+ bool BossPending=false;
  bool HasBoss() const { return Boss.IsValid(); }
  bool IsAngelBoss() const;
  static void ReadFactionTrust(const class AHUD* HUD,int32& Angel,int32& Demon);
@@ -128,6 +142,7 @@ private:
   TWeakObjectPtr<APawn> Target;
   TWeakObjectPtr<class AAIController> Controller;
   double NextMove=0, StrikeAt=0, NextAttack=0;
+  bool bSpell=false;
   bool bRestoreActorTick=false, bPausedBrain=false, bIgnoredPlayer=false;
  };
  TMap<TWeakObjectPtr<ACharacter>,FFactionFight> FactionFights;
@@ -152,7 +167,54 @@ private:
  bool bEffectsOnly=false;
  void SetupAtmosphere();
  void UpdateAtmosphere();
- void SpawnSigil(ACharacter* Demon);
+ void SpawnSigil(FVector Point,bool Angel,bool BossSpawn);
+ UPROPERTY() TObjectPtr<UMaterialInterface> AngelSigil;
+ UPROPERTY() TSubclassOf<ACharacter> WingedDemon;
+ UPROPERTY() TSubclassOf<ACharacter> HeraldAngel;
+ UPROPERTY() TObjectPtr<UStaticMesh> LessonStone;
+ UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LessonPickup;
+ UPROPERTY() TObjectPtr<class UStaticMesh> SpellShape;
+ UPROPERTY() TObjectPtr<UMaterialInterface> SpellGold;
+ UPROPERTY() TObjectPtr<UMaterialInterface> SpellRed;
+ struct FSpell
+ {
+  TWeakObjectPtr<ACharacter> Source;
+  TWeakObjectPtr<UStaticMeshComponent> Body;
+  TWeakObjectPtr<UStaticMeshComponent> Tail;
+  FVector Velocity;
+  float Damage;
+  double Expiry;
+  bool Angel;
+ };
+ TArray<FSpell> Spells;
+ void CastSpell(ACharacter* Source, APawn* Target,float Damage);
+ void AdvanceSpells(float Dt);
+ enum class EArrival : uint8 {Island,Raid,Guardian,Training};
+ struct FArrival
+ {
+  TSubclassOf<ACharacter> Type;
+  FVector Floor;
+  double Time;
+  EArrival Source;
+  bool Angel;
+ };
+ TArray<FArrival> Pending;
+ struct FIslandGroup
+ {
+  TArray<FVector> Sites;
+  TArray<TWeakObjectPtr<ACharacter>> Members;
+  double Next=0;
+  int32 Last=INDEX_NONE;
+ };
+ FIslandGroup Islands[2];
+ void QueueEnemy(FVector Point,TSubclassOf<ACharacter> Type,EArrival Source);
+ void UpdateArrivals();
+ void SetupAdventure();
+ void UpdateTutorial();
+ TWeakObjectPtr<ACharacter> PracticeTarget;
+ int32 LessonReloadStart=0;
+ bool bTrainingWon=false;
+ UFUNCTION() void PracticeEnded(AActor* Actor);
  void TickSigils();
  UPROPERTY() TObjectPtr<UMaterialInterface> SkyMaterial;
  UPROPERTY() TObjectPtr<UMaterialInterface> SigilMaterial;
