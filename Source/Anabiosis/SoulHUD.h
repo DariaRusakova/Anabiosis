@@ -25,6 +25,7 @@ private:
     double LoadStart=0;
     int32 LoadFrames=0;
     void TitleAction(int32 Index);
+    bool TrainingSelected=false;
     int32 TestFrame=0;
     void Toggle();
     void CapturePanel(UWidget* Widget,ULocalPlayer* Local);

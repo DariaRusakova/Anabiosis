@@ -109,6 +109,7 @@ void AElementalFirstPersonCharacter::BeginPlay()
     if (!ElementalWeapons->IsReady()) return;
     EquipPilgrim();
     StartPosition=GetActorLocation();
+    bTraining=GetWorld()->GetMapName().EndsWith(TEXT("L_Tutorial"));
     // A stable camera avoids feedback between hand IK, animated head and view.
     UCameraComponent* Camera = GetFirstPersonCameraComponent();
     Camera->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
@@ -197,7 +198,7 @@ void AElementalFirstPersonCharacter::ReturnToHub()
     ElementalWeapons->CancelForMenu();
     GetCharacterMovement()->StopMovementImmediately();
     SetActorLocation(StartPosition,false,nullptr,ETeleportType::TeleportPhysics);
-    if(Controller && GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")))
+    if(Controller && (bTraining || GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish"))))
         Controller->SetControlRotation(FRotator(0,90,0));
     SoulHealth=SoulMaxHealth;
     GraceUntil=GetWorld()->GetTimeSeconds()+3;

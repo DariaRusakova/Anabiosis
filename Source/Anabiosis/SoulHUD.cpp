@@ -84,6 +84,7 @@ void USoulHUD::TitleAction(int32 Index)
 {
     if(Leaving)return;
     USanctuaryAudio::Play(GetWorld(),ConfirmExit && Index==0?TEXT("Back"):TEXT("Accept"),.5f);
+    if(Index==2 && !ConfirmExit){TrainingSelected=true;Leaving=true;LoadStart=FPlatformTime::Seconds();GetOwningPlayer()->bShowMouseCursor=false;return;}
     if(Index==1 && !ConfirmExit){ConfirmExit=true;Selected=0;return;}
     if(ConfirmExit && Index==0){ConfirmExit=false;Selected=0;return;}
     Leaving=true;
@@ -222,13 +223,14 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         Frame(X-214,T-5,428,229,Ink,Gold);
         Frame(X-151,T-25,302,50,Wine,Gold);
         Text(X-87,T-14,ConfirmExit?TEXT("ВЫЙТИ ИЗ ИГРЫ?"):TEXT("ГЛАВНОЕ МЕНЮ"),15,Ivory);
-        for(int i=0;i<2;i++){
-            float y=T+47+i*80;
+        for(int row=0;row<(ConfirmExit?2:3);++row){
+            const int i=ConfirmExit?row:row==1?2:row==2?1:0;
+            float y=T+37+row*60;
             bool Focus=Selected==i;
-            Frame(X-178,y,356,62,Focus?Color(0x97383c):Wine,Focus?Gold:Bronze);
+            Frame(X-178,y,356,53,Focus?Color(0x97383c):Wine,Focus?Gold:Bronze);
             if(Focus){Gem(X-148,y+31,7,Gold);Gem(X+148,y+31,7,Gold);}
-            const TCHAR* Label=i?(ConfirmExit?TEXT("ВЫЙТИ"):TEXT("ВЫХОД")):(ConfirmExit?TEXT("НАЗАД"):TEXT("ИГРАТЬ"));
-            Text(X-(i?47:51),y+14,Label,19,Focus?Ivory:Ash);
+            const TCHAR* Label=i==2?TEXT("ОБУЧЕНИЕ"):i?(ConfirmExit?TEXT("ВЫЙТИ"):TEXT("ВЫХОД")):(ConfirmExit?TEXT("НАЗАД"):TEXT("ИГРАТЬ"));
+            Text(X-(i==2?73:i?47:51),y+10,Label,19,Focus?Ivory:Ash);
         }
         Text(X-198,H-52,TEXT("SFX   Atelier Magicae  /  Nathan Gibson   ·   CC BY 4.0"),11,Ivory);
         Text(X-198,H-32,USanctuaryAudio::Muted()?TEXT("F10   Включить звук"):TEXT("F10   Выключить звук"),11,Ivory);
@@ -348,7 +350,33 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
         Gem(Marker,54,5,Ivory);
 
         float OrderY=24;
-        if(Hub.IsValid() && Hub->Gate.IsValid()){
+        if(Hub.IsValid() && Hub->IsTraining()){
+            static const TCHAR* Steps[]={
+                TEXT("WASD  •  Подойдите к первой арке"),
+                TEXT("Shift  •  Бегите 2 секунды"),
+                TEXT("4  •  Выберите водомёт"),
+                TEXT("Подойдите и стреляйте  •  ЛКМ"),
+                TEXT("R  •  Перезарядите оружие"),
+                TEXT("F  •  Подберите осколок"),
+                TEXT("F  •  Вставьте осколок в арку"),
+                TEXT("F  •  Начать основную игру")};
+            static const TCHAR* Tips[]={
+                TEXT("Пройдите вперёд под аркой."),
+                TEXT("Удерживайте Shift на ходу."),
+                TEXT("Вода опасна для демонов."),
+                TEXT("Круг предупреждает о враге."),
+                TEXT("Дождитесь конца перезарядки."),
+                TEXT("Осколок на месте демона."),
+                TEXT("В игре установка вызовет налёт."),
+                TEXT("Соберите 3 части и убейте босса.")};
+            const int Step=Hub->TrainingStep;
+            Frame(20,24,340,111,Ink,Gold);
+            Text(37,35,FString::Printf(TEXT("ОБУЧЕНИЕ    %d / %d"),Step+1,int32(UE_ARRAY_COUNT(Steps))),13,Gold);
+            Text(37,65,Steps[Step],13,Ivory);
+            Text(37,96,Tips[Step],11,Gold);
+            OrderY=144;
+        }
+        else if(Hub.IsValid() && Hub->Gate.IsValid()){
             const bool Done=Hub->Installed==Hub->StageCount;
             Frame(25,24,348,54,Ink,Done?Gold:Bronze);
             Text(43,39,Done?TEXT("ПОРТАЛ ВОССТАНОВЛЕН"):FString::Printf(TEXT("ПОРТАЛ   %d / %d"),Hub->Installed,Hub->StageCount),13,Gold);
@@ -529,8 +557,9 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
 int32 USoulHUD::HitButton(FVector2D P) const
 {
     if(Title){
-        for(int i=0;i<2;i++)
-            if(FMath::Abs(P.X)<=178 && P.Y>=27+i*80 && P.Y<=89+i*80)return i;
+        for(int row=0;row<(ConfirmExit?2:3);++row)
+            if(FMath::Abs(P.X)<=178 && P.Y>=17+row*60 && P.Y<=70+row*60)
+                return ConfirmExit?row:row==1?2:row==2?1:0;
         return -1;
     }
     if(Pausing){
@@ -560,7 +589,7 @@ FReply USoulHUD::NativeOnMouseMove(const FGeometry& G,const FPointerEvent& E)
 {
     if(!Open)return FReply::Unhandled();
     int i=HitButton((G.AbsoluteToLocal(E.GetScreenSpacePosition())-G.GetLocalSize()*.5)/UiScale(G.GetLocalSize()));
-    if((Journal?QuestIds.IsValidIndex(i):i>=0 && i<(Title || Pausing || Offer?2:4)) && Selected!=i){
+    if((Journal?QuestIds.IsValidIndex(i):i>=0 && i<(Title && !ConfirmExit?3:Title || Pausing || Offer?2:4)) && Selected!=i){
         Selected=i;
         USanctuaryAudio::Play(GetWorld(),TEXT("Hover"),.26f);
     }
@@ -622,7 +651,8 @@ FReply USoulHUD::NativeOnKeyDown(const FGeometry&,const FKeyEvent& Event)
     if(Title){
         if(K==EKeys::Enter || K==EKeys::SpaceBar)TitleAction(Selected);
         else if(K==EKeys::Escape)TitleAction(ConfirmExit?0:1);
-        else if(K==EKeys::Up || K==EKeys::Down || K==EKeys::W || K==EKeys::S || K==EKeys::Tab)Selected=1-Selected;
+        else if(K==EKeys::Up || K==EKeys::W)Selected=ConfirmExit?1-Selected:(Selected+1)%3;
+        else if(K==EKeys::Down || K==EKeys::S || K==EKeys::Tab)Selected=ConfirmExit?1-Selected:(Selected+2)%3;
         return FReply::Handled();
     }
     if(Offer){
@@ -836,12 +866,14 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 Screen.WidgetLoadingScreen=SNew(SSoulLoadingScreen).StartTime(LoadStart);
                 GetMoviePlayer()->SetupLoadingScreen(Screen);
             }
-            PlayButton->OnClicked.Broadcast();
+            if(TrainingSelected)UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/L_Tutorial"));
+            else PlayButton->OnClicked.Broadcast();
         }
         return;
     }
     if(Title){
 #if WITH_EDITOR
+        if(FParse::Param(FCommandLine::Get(),TEXT("LessonReview")) && ++TestFrame==20)TitleAction(2);
         if(FParse::Param(FCommandLine::Get(),TEXT("TitleSmoke"))){
             ++TestFrame;
             auto Key=[this,&G](FKey K){NativeOnKeyDown(G,FKeyEvent(K,FModifierKeysState(),0,false,0,0));};
@@ -857,7 +889,7 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
                 const bool Handled=Slate.ProcessMouseButtonDownEvent(Window->GetNativeWindow(),Event);
                 UE_LOG(LogTemp,Display,TEXT("TITLE mouse index=%d handled=%d confirm=%d leaving=%d"),Index,Handled,ConfirmExit,Leaving);
             };
-            if(TestFrame==24){if(Mouse)Click(1);else {Key(EKeys::Down);Key(EKeys::Enter);}}
+            if(TestFrame==24){if(Mouse)Click(2);else {Key(EKeys::Up);Key(EKeys::Enter);}}
             if(TestFrame==30)FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Confirm.png"),true,false);
             if(TestFrame==35){if(Mouse)Click(0);else Key(EKeys::Escape);UE_LOG(LogTemp,Display,TEXT("TITLE cancel %d"),!ConfirmExit);}
             if(TestFrame==40){if(Mouse)Click(0);else Key(EKeys::Enter);}
