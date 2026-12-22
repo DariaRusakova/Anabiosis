@@ -38,6 +38,7 @@ public:
     bool IsReady() const;
     int32 CurrentGun() const { return GunNumber; }
     int32 EquippedSlot() const { return Frame.WeaponIndex; }
+    int32 CompletedReloads=0;
     bool IsReloading() const { return ReloadDuration>0; }
     float ReloadAlpha() const { return IsReloading()?ReloadTime/ReloadDuration:0.f; }
     void CancelForMenu() { StopFire(); StopAim(); }
@@ -82,6 +83,8 @@ private:
     bool SpawningPair=false;
     bool bTrigger = false, bAiming = false, bHaveLook = false;
     int32 QueuedWeapon = -1;
+    bool bEquip=false;
+    float SprintBlend=0, VerticalLag=0;
     void StartFire();
     void StopFire();
     void StartAim();

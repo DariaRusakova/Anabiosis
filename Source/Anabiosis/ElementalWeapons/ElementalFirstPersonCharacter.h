@@ -24,6 +24,9 @@ public:
     float SoulHealth=100.f;
     float SoulMaxHealth=100.f;
     float SprintSeconds=0.f;
+    bool IsSprinting() const { return bSprinting; }
+    int32 TrustDelta=0;
+    bool bTraining=false;
     int32 Protection[2]={};
     virtual float TakeDamage(float Amount, FDamageEvent const& Event, AController* Source, AActor* Causer) override;
 private:

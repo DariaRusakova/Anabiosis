@@ -98,6 +98,24 @@ int main()
         Check(std::isfinite(Frame.WalkSide) && std::isfinite(Frame.RecoilBack)
               && std::isfinite(Frame.AimAlpha), "invalid and hitch delta times cannot poison the pose");
     }
+    Input.DeltaSeconds=.02;
+    Input.ForceSwitch=true;
+    Input.SelectWeapon=0;
+    Frame=State.Update(Input);
+    Check(Frame.Switching && !Frame.WeaponChanged, "same grip weapon begins lowering before the mesh changes");
+    Input.SelectWeapon=-1;
+    Input.ForceSwitch=false;
+    Swaps=0;
+    for(int I=0; I<20; ++I)
+    {
+        Frame=State.Update(Input);
+        if(Frame.WeaponChanged)
+        {
+            ++Swaps;
+            Check(Frame.SwitchDrop>.9, "mesh replacement happens below the crosshair");
+        }
+    }
+    Check(Swaps==1 && !Frame.Switching, "same grip switch commits once");
     MotionState Raising;
     MotionInput Late;
     Late.DeltaSeconds=.02;

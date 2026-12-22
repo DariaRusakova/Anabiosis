@@ -16,6 +16,7 @@ struct MotionInput
     bool Aiming = false;
     bool Trigger = false;
     int SelectWeapon = -1;
+    bool ForceSwitch = false;
 };
 
 struct MotionFrame
@@ -72,7 +73,7 @@ public:
         MotionFrame Frame;
 
         const int Desired = PendingWeapon>=0 ? PendingWeapon : ActiveWeapon;
-        if (Input.SelectWeapon>=0 && Input.SelectWeapon<=1 && Input.SelectWeapon!=Desired)
+        if (Input.SelectWeapon>=0 && Input.SelectWeapon<=1 && (Input.ForceSwitch || Input.SelectWeapon!=Desired))
         {
             PendingWeapon=Input.SelectWeapon;
             SwitchTime=0;
@@ -86,7 +87,7 @@ public:
             SwitchTime+=Dt;
             if (!SwapCommitted && SwitchTime>=.14)
             {
-                Frame.WeaponChanged=ActiveWeapon!=PendingWeapon;
+                Frame.WeaponChanged=true; // The new weapon can share the previous grip.
                 ActiveWeapon=PendingWeapon;
                 SwapCommitted=true;
                 AttackAge=100;

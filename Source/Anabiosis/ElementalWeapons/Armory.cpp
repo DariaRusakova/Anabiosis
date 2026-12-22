@@ -48,6 +48,7 @@ void UElementalWeaponComponent::SyncWeapon()
     const FString Name=Gun->GetClass()->GetName();
     const int32 Number=Name==TEXT("BP_Rifle_C")?1:Name==TEXT("BP_Pistol_C")?2:Name==TEXT("BP_weponFireGun_C")?3:Name==TEXT("BP_weponWaterGun_C")?4:0;
     if(!Number)return;
+    bEquip=GunNumber && GunNumber!=Number;
     if(GunNumber)StopFire();
     // One paid pulse every 150 ms. Each pulse launches two independent particles.
     if(Number==3)
@@ -64,7 +65,7 @@ void UElementalWeaponComponent::SyncWeapon()
     LastEmission=-10;
     WeaponMesh->SetVisibility(true);
     WeaponMesh->SetHiddenInGame(false);
-    ApplyWeapon();
+    if(!bEquip)ApplyWeapon();
 #if WITH_EDITOR
     UE_LOG(LogTemp,Display,TEXT("ARMORY slot=%d %s muzzle=%d"),Number,*Name,GameplayMuzzle.IsValid());
 #endif

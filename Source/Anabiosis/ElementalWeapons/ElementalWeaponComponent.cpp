@@ -250,6 +250,7 @@ void UElementalWeaponComponent::TickReload(float Dt)
     if(UFunction* Reload=Magazine->FindFunction(TEXT("ReloadCurrent"))){
         FStructOnScope Args(Reload);
         Magazine->ProcessEvent(Reload,Args.GetStructMemory());
+        ++CompletedReloads;
     }
 }
 
@@ -326,6 +327,8 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
     Input.Aiming = bAiming;
     Input.Trigger = bTrigger && !IsReloading();
     Input.SelectWeapon = QueuedWeapon;
+    Input.ForceSwitch=bEquip;
+    bEquip=false;
     QueuedWeapon = -1;
     const FRotator Look = Character->GetControlRotation();
     Character->GetFirstPersonCameraComponent()->SetWorldRotation(Look);
@@ -382,6 +385,13 @@ void UElementalWeaponComponent::TickComponent(float Dt, ELevelTick TickType, FAc
         Kick=FVector(-1.65*Pressure,0,.8*Pressure);
         KickRotation.Pitch=2.8*Pressure;
     }
+    const bool Sprint=Character->IsSprinting() && Input.Speed>100 && !bAiming && !bTrigger && !IsReloading();
+    SprintBlend=FMath::FInterpTo(SprintBlend,Sprint?1.f:0.f,Dt,10.f);
+    const float Travel=FMath::Clamp(float(-Character->GetVelocity().Z)*.004f,-2.f,2.f);
+    VerticalLag=FMath::FInterpTo(VerticalLag,Travel,Dt,12.f);
+    Position+=FVector(-2.1,Frame.WalkSide*1.25,-2.7+Frame.WalkUp)*SprintBlend;
+    Position.Z+=VerticalLag*(1-.75f*Aim);
+    KickRotation.Roll-=SprintBlend*8;
     Position+=Kick*Def->RecoilScale+FVector(0,Frame.WalkSide,Frame.WalkUp-Frame.SwitchDrop*32);
     const FQuat BaseRotation=FQuat::Slerp(Def->HipRotation.Quaternion(),Def->AimRotation.Quaternion(),Aim);
     const FRotator MotionRotation(
