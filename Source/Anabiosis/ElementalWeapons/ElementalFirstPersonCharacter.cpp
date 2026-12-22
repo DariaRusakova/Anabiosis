@@ -160,16 +160,16 @@ void AElementalFirstPersonCharacter::Tick(float Dt)
     auto* PC=Cast<APlayerController>(GetController());
     auto* Move=GetCharacterMovement();
     const bool bWantsSprint=PC && IsLocallyControlled() && !PC->bShowMouseCursor &&
-        GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")) &&
+        (bTraining || GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish"))) &&
         (PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift));
     if(bWantsSprint && !bSprinting)
     {
         WalkSpeedBeforeSprint=Move->MaxWalkSpeed;
-        Move->MaxWalkSpeed*=1.35f;
     }
     else if(!bWantsSprint && bSprinting)
         Move->MaxWalkSpeed=WalkSpeedBeforeSprint;
     bSprinting=bWantsSprint;
+    if(bSprinting)Move->MaxWalkSpeed=WalkSpeedBeforeSprint*(TrustDelta<=-75?1.08f:1.35f);
     if(bSprinting && Move->IsMovingOnGround() && GetVelocity().SizeSquared2D()>FMath::Square(WalkSpeedBeforeSprint))
         SprintSeconds=FMath::Min(8.f,SprintSeconds+Dt);
 }
@@ -185,6 +185,7 @@ float AElementalFirstPersonCharacter::TakeDamage(float Amount, FDamageEvent cons
     if(!ElementalWeapons->IsReady() || !GetWorld()->GetMapName().EndsWith(TEXT("L_VisualPolish")))
         return Super::TakeDamage(Amount,Event,Source,Causer);
     if(GetWorld()->GetTimeSeconds()<GraceUntil || !CanBeDamaged())return 0;
+    if(TrustDelta>=75)Amount*=1.2f;
     const float Applied=Super::TakeDamage(Amount*(ElementalWeapons->CurrentGun()>=3 ? 1.f-.1f*Protection[ElementalWeapons->EquippedSlot()] : 1.f),Event,Source,Causer);
     SoulHealth=FMath::Clamp(SoulHealth-Applied,0.f,SoulMaxHealth);
     if(SoulHealth<=0.f)ReturnToHub();

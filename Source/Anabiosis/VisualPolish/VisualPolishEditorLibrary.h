@@ -12,6 +12,7 @@ class ANABIOSIS_API UVisualPolishEditorLibrary : public UBlueprintFunctionLibrar
  GENERATED_BODY()
 public:
  UFUNCTION(BlueprintCallable, Category="Visual Polish|Editor") static void FinishCompilation();
+ UFUNCTION(BlueprintCallable, Category="Visual Polish|Editor") static int32 RescaleReputation(UBlueprint* Blueprint);
  UFUNCTION(BlueprintCallable, Category="Visual Polish|Editor") static bool AddImportanceVolume(UWorld* World,FVector Position,FVector Size);
  UFUNCTION(BlueprintCallable, Category="Visual Polish|Editor") static int32 RedirectLevelPins(UBlueprint* Blueprint,const FString& FromMap,const FString& ToMap);
  UFUNCTION(BlueprintCallable, Category="Visual Polish|Editor") static FString DescribeObject(UObject* Object);

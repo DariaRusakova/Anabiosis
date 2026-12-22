@@ -77,6 +77,32 @@ bool UVisualPolishEditorLibrary::SetPropertyText(UObject* Object,FName Name,cons
  return Property->ImportText_Direct(*Value,Property->ContainerPtrToValuePtr<void>(Object),Object,PPF_None)!=nullptr;
 }
 
+int32 UVisualPolishEditorLibrary::RescaleReputation(UBlueprint* Blueprint)
+{
+ int32 Changed=0;
+#if WITH_EDITOR
+ if(!Blueprint)return 0;
+ const FString Path=Blueprint->GetPathName();
+ const bool Component=Path.StartsWith(TEXT("/Game/Quests/BPC_Reputation."));
+ if(!Component && !Path.StartsWith(TEXT("/Game/Enemy/BP_EnemyAI.")) &&
+    !Path.StartsWith(TEXT("/Game/Enemy/BP_FlyingCombat.")))return 0;
+ for(UEdGraph* Graph:Blueprint->UbergraphPages)
+ for(UEdGraphNode* Node:Graph->Nodes)
+ for(UEdGraphPin* Pin:Node->Pins)
+ {
+  if(!Pin || Pin->Direction!=EGPD_Input || !Pin->LinkedTo.IsEmpty())continue;
+  if(Pin->DefaultValue!=(Component?TEXT("1000"):TEXT("500")))continue;
+  if(!Component && Pin->PinName!=TEXT("B"))continue;
+  Blueprint->Modify();
+  Node->Modify();
+  Pin->DefaultValue=Component?TEXT("100"):TEXT("50");
+  ++Changed;
+ }
+ if(Changed){Blueprint->Status=BS_Dirty;Blueprint->MarkPackageDirty();}
+#endif
+ return Changed;
+}
+
 void UVisualPolishEditorLibrary::FinishCompilation()
 {
 #if WITH_EDITOR

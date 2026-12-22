@@ -357,6 +357,11 @@ int32 USoulHUD::NativePaint(const FPaintArgs&,const FGeometry& G,const FSlateRec
                 Gem(207+J*27,51,7,J<Hub->Installed?Gold:J==Hub->Installed && Hub->Carrying?Ice:Wine);
             OrderY=86;
         }
+        const int32 Difference=Trust[1]-Trust[0];
+        if(FMath::Abs(Difference)>=75){
+            Frame(W-330,92,308,38,Ink,Difference>0?Ember:Ice);
+            Text(W-319,101,Difference>0?TEXT("Порча  •  Получаемый урон +20%"):TEXT("Оковы  •  Скорость бега −20%"),12,Ivory);
+        }
         if(Hub.IsValid() && Hub->RaidRemaining()>0){
             Frame(X-142,77,284,32,Ink,Ember);
             Text(X-123,83,FString::Printf(TEXT("НАЛЁТ   •   Осталось: %d"),Hub->RaidRemaining()),13,Ivory);
@@ -905,8 +910,8 @@ void USoulHUD::NativeTick(const FGeometry& G,float DT)
             auto Flag=[H](FName Key){auto* P=FindFProperty<FBoolProperty>(H->GetClass(),Key);return P && P->GetPropertyValue_InContainer(H);};
             H->bShowHUD=false;
             AVisualPolishDirector::ReadFactionTrust(H,Trust[0],Trust[1]);
-            // BPC_Reputation limits each side to 1000 points.
-            const float Balance=FMath::Clamp((Trust[1]-Trust[0])/1000.f,-1.f,1.f);
+            Pawn->TrustDelta=Trust[1]-Trust[0];
+            const float Balance=FMath::Clamp(Pawn->TrustDelta/100.f,-1.f,1.f);
             TrustBalance=Initialized?FMath::FInterpTo(TrustBalance,Balance,DT,12.f):Balance;
             Active=Flag(TEXT("QuestActive"));
             Completed|=Flag(TEXT("QuestComplete"));
